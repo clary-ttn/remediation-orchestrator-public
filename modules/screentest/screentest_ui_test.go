@@ -717,6 +717,42 @@ func TestHandleTouchlessPipelineWithoutTouchlessConfigured(t *testing.T) {
 	}
 }
 
+// A handoff whose only node has left the inventory still reports its metric,
+// with an empty node list the page can range, never null
+func TestHandleTouchlessPipelineStateSummaryEmptyHandoffListsNoNodes(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewMaestroTestDB(t)
+	tenantUUID := uuid.New()
+	ctx := tenantcontext.WithTenantUUIDInContext(t.Context(), tenantUUID.String())
+	spec := twoPhaseNeverHoldReleaseSpec()
+	spec["bindings"].(map[string]any)["kubernetes"] = map[string]any{"fence_taint_key": "example.com/screentest"}
+	registerTouchlessSpecForUITest(t, ctx, pool, tenantUUID, spec)
+	pipelineRun := createTouchlessPipelineRunForUITest(t, ctx, pool, tenantUUID)
+	failed := "failed_reservation"
+	// dcn-departed is not in the node registry, so the live-inventory filter drops it
+	applyTouchlessHandoffForUITest(t, ctx, pool, pipelineRun.ID, "dcn-departed", pipeline.NodeTransitionRoutedToUnhealthy, pipeline.PhaseSNST, &failed)
+
+	m := &Module{logger: slogt.New(t), pool: pool, nodeRegistryProvider: newMockNodeRegistryProvider()}
+	m.setTouchlessPlatform(touchless.PlatformKubernetes)
+	req := httptest.NewRequest(http.MethodGet, "/screen-test/pipeline/touchless/state-summary", nil).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	m.handleTouchlessPipelineStateSummary(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `{"handoffId":"failed","count":0,"nodeIds":[]}`) {
+		t.Fatalf("response %s does not list the failed handoff with an empty node list", body)
+	}
+	var got touchlessPipelineStateSummaryResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	want := []touchlessHandoffMetrics{{HandoffID: "failed", Count: 0, NodeIds: []string{}}}
+	if !reflect.DeepEqual(got.HandoffMetrics, want) {
+		t.Fatalf("handoff metrics = %+v, want %+v", got.HandoffMetrics, want)
+	}
+}
+
 func getTouchlessPipelineStateSummary(t *testing.T, ctx context.Context, m *Module) touchlessPipelineStateSummaryResponse {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/screen-test/pipeline/touchless/state-summary", nil).WithContext(ctx)

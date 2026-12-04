@@ -292,6 +292,11 @@ func (m *Module) handleTouchlessPipelineStateSummary(w http.ResponseWriter, r *h
 			return
 		}
 		for _, handoffID := range rolesByDelivery[touchlessHandoffKey(info.ToReservation, info.ReleaseTransition)] {
+			// a handoff whose every node left the inventory still reports an
+			// empty list, not null: the page ranges it
+			if hostnamesByHandoff[handoffID] == nil {
+				hostnamesByHandoff[handoffID] = []string{}
+			}
 			hostnamesByHandoff[handoffID] = append(hostnamesByHandoff[handoffID], hostnames...)
 		}
 	}
