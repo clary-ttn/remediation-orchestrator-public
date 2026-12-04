@@ -15,6 +15,7 @@ import (
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/pipeline"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/pipeline/pipelinetest"
+	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/touchless"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/dbtest"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/htmlutil"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/tenantcontext"
@@ -181,6 +182,7 @@ func TestTouchlessLogGetData_IsMissingColumnAndFilter(t *testing.T) {
 	registerNode("dcn-mrst-stale", "mrst-stale-host")
 
 	module := &Module{pool: pool, slurmProvider: &mockSlurmProvider{}}
+	module.setTouchlessPlatform(touchless.PlatformSlurm)
 	provider := &touchlessLogProvider{module: module}
 
 	t.Run("unfiltered rows carry a per-row is_missing value", func(t *testing.T) {
