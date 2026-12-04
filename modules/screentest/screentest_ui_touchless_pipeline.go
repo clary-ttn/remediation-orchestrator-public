@@ -107,7 +107,7 @@ type touchlessPipelineStateSummaryResponse struct {
 	TouchlessConfigured bool `json:"touchlessConfigured"`
 	// SpecRegistered is false while no tick has registered the scope's spec;
 	// the page then has no topology to draw and every other field is empty
-	SpecRegistered bool   `json:"specRegistered"`
+	SpecRegistered bool `json:"specRegistered"`
 	// Pipeline is the registered spec's name, which a tick requires to be the
 	// pipeline's registry name: the log links select it, or the log lands on
 	// the first registered pipeline
