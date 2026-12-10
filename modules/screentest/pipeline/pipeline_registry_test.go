@@ -452,9 +452,9 @@ func testThresholdOverrideDanglesAgainstTheActiveSpec(t *testing.T, f *registryF
 	}
 }
 
-// the store reads the one suite each phase runs the way the parser does: from
-// suite or a one-element suites list, matched to the declared suites in any
-// case, and a dispatch phase is keyed by its own name, which its runs record
+// the store reads the one suite each phase runs the way the parser does: its
+// suite, matched to the declared suites in any case, and a dispatch phase is
+// keyed by its own name, which its runs record
 func TestDecodeSpecPhasesReadsEachPhasesOneSuite(t *testing.T) {
 	t.Parallel()
 	suites := map[string]any{
@@ -478,7 +478,7 @@ func TestDecodeSpecPhasesReadsEachPhasesOneSuite(t *testing.T) {
 
 	got, err := decode(t,
 		map[string]any{"name": "snst", "suite": "SNST"},
-		map[string]any{"name": "MNST", "grouping": map[string]any{"unit": "rack"}, "suites": []any{" snst "}},
+		map[string]any{"name": "MNST", "grouping": map[string]any{"unit": "rack"}, "suite": " snst "},
 		map[string]any{"name": "WLST", "suite": "burn"},
 	)
 	if err != nil {
@@ -499,9 +499,6 @@ func TestDecodeSpecPhasesReadsEachPhasesOneSuite(t *testing.T) {
 	}{
 		"no suite":                 {map[string]any{"name": "SNST"}, "phase SNST names no suite"},
 		"empty suite":              {map[string]any{"name": "SNST", "suite": " "}, "phase SNST names no suite"},
-		"empty suites":             {map[string]any{"name": "SNST", "suites": []any{}}, "phase SNST names no suite"},
-		"both keys":                {map[string]any{"name": "SNST", "suite": "snst", "suites": []any{"snst"}}, "phase SNST declares both suite and suites"},
-		"two suites":               {map[string]any{"name": "SNST", "suites": []any{"snst", "burn"}}, "phase SNST declares 2 suites"},
 		"undeclared suite":         {map[string]any{"name": "SNST", "suite": "mnst"}, `phase SNST names suite "mnst", which the spec does not declare`},
 		"empty phase name":         {map[string]any{"name": " ", "suite": "snst"}, `phase name "" must use only letters`},
 		"phase named NONE":         {map[string]any{"name": "none", "suite": "snst"}, `phase name "NONE"`},

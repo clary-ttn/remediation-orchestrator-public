@@ -290,8 +290,7 @@ func DecodeSpecPhases(encoded []byte) ([]SpecPhase, error) {
 			Grouping struct {
 				Unit string `json:"unit"`
 			} `json:"grouping"`
-			Suite  json.RawMessage `json:"suite"`
-			Suites json.RawMessage `json:"suites"`
+			Suite json.RawMessage `json:"suite"`
 		} `json:"phases"`
 	}
 	if err := json.Unmarshal(encoded, &spec); err != nil {
@@ -324,7 +323,7 @@ func DecodeSpecPhases(encoded []byte) ([]SpecPhase, error) {
 		if !name.Valid() || name == PhaseNone {
 			return nil, fmt.Errorf("phase name %q must use only letters, digits and '_', and not be %s", name, PhaseNone)
 		}
-		reference, err := phaseSuiteReference(raw.Suite, raw.Suites)
+		reference, err := phaseSuiteReference(raw.Suite)
 		if err != nil {
 			return nil, fmt.Errorf("phase %s %w", name, err)
 		}
@@ -360,30 +359,14 @@ func suiteDispatches(invocations json.RawMessage) (bool, error) {
 	return true, nil
 }
 
-// phaseSuiteReference is the one suite a phase names, from suite or from the
-// older one-element suites list, as the parser reads it
-//
-// TODO: delete the suites form here together with the parser's, once no
-// deployed or registered spec uses it
-func phaseSuiteReference(suite, suites json.RawMessage) (string, error) {
+// phaseSuiteReference is the one suite a phase names. suite stays raw so a
+// wrong-typed value is refused under its phase's name rather than failing the
+// whole decode without saying which phase carries it
+func phaseSuiteReference(suite json.RawMessage) (string, error) {
 	var reference string
-	switch {
-	case suite != nil && suites != nil:
-		return "", errors.New("declares both suite and suites")
-	case suite != nil:
+	if suite != nil {
 		if err := json.Unmarshal(suite, &reference); err != nil {
 			return "", fmt.Errorf("suite: %w", err)
-		}
-	case suites != nil:
-		var references []string
-		if err := json.Unmarshal(suites, &references); err != nil {
-			return "", fmt.Errorf("suites: %w", err)
-		}
-		if len(references) > 1 {
-			return "", fmt.Errorf("declares %d suites %v; a phase runs exactly one suite", len(references), references)
-		}
-		if len(references) == 1 {
-			reference = references[0]
 		}
 	}
 	if reference = strings.TrimSpace(reference); reference == "" {
