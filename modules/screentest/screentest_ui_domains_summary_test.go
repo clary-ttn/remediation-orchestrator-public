@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,42 @@ import (
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/tenant"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/topology"
 )
+
+func TestPhaseColumnWidth(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		phase    pipeline.PhaseType
+		floorPx  int
+		sortable bool
+		wider    bool
+	}{
+		{name: "short sortable name keeps the floor", phase: "SNST", floorPx: 100, sortable: true},
+		{name: "short name keeps the floor", phase: "SNST", floorPx: 160},
+		{name: "long sortable name widens past the floor", phase: "FAST_CROSS_DOMAIN", floorPx: 100, sortable: true, wider: true},
+		{name: "long name widens past the floor", phase: "FAST_CROSS_DOMAIN", floorPx: 160, wider: true},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			width := newPhaseColumn(tc.phase).width(tc.floorPx, tc.sortable)
+			px, ok := strings.CutSuffix(width, "px")
+			if !ok {
+				t.Fatalf("width %q is not a px length", width)
+			}
+			n, err := strconv.Atoi(px)
+			if err != nil {
+				t.Fatalf("width %q is not a whole px length: %v", width, err)
+			}
+			if tc.wider && n <= tc.floorPx {
+				t.Errorf("width %q for %s, want more than the %dpx floor", width, tc.phase, tc.floorPx)
+			}
+			if !tc.wider && n != tc.floorPx {
+				t.Errorf("width %q for %s, want the %dpx floor", width, tc.phase, tc.floorPx)
+			}
+		})
+	}
+}
 
 func TestResolveScreenTestResultsView(t *testing.T) {
 	t.Parallel()

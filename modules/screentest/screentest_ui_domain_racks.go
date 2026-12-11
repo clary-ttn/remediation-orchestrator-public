@@ -53,7 +53,7 @@ func (m *Module) newDomainRacksTable(domain string, racks []*topology.Scope, res
 		)
 	}
 	for _, col := range phases.columns {
-		columns = append(columns, htmlutil.Column{ID: col.ID, Header: string(col.Phase), Sortable: true, Width: "100px"})
+		columns = append(columns, htmlutil.Column{ID: col.ID, Header: string(col.Phase), Sortable: true, Width: col.width(100, true)})
 		fieldFormatters[col.ID] = formatDomainPhaseCell
 	}
 	columns = append(columns,

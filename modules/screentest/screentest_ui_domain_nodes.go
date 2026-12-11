@@ -109,7 +109,7 @@ func (m *Module) newTopologyNodesTable(options topologyNodesTableOptions) (*html
 		columns = append(columns, htmlutil.Column{ID: "prod_ready", Header: pipelineStatusHeader, Width: "160px"})
 	}
 	for _, col := range options.Phases.columns {
-		columns = append(columns, htmlutil.Column{ID: col.ID, Header: string(col.Phase), Width: "160px"})
+		columns = append(columns, htmlutil.Column{ID: col.ID, Header: string(col.Phase), Width: col.width(160, false)})
 		fieldFormatters[col.ID] = formatDomainDetailPhaseCell
 	}
 

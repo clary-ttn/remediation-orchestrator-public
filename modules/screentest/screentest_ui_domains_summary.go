@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/domainnotes"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/history"
@@ -40,6 +41,27 @@ type domainSummaryPhaseColumn struct {
 // case stay two columns
 func newPhaseColumn(phase pipeline.PhaseType) domainSummaryPhaseColumn {
 	return domainSummaryPhaseColumn{ID: "phase:" + string(phase), Phase: phase}
+}
+
+// width is the column's fixed width: floorPx, or wider when the phase name
+// needs it. Phase names are free-form, so a fixed floor would cut a long one,
+// and a fixed track sizes the header and its cells alike, so they stay
+// aligned. The server cannot measure text, so the name's width is estimated
+// from its length in the header's 12px semibold font, where phase names
+// measure under 7.8px a character. A name of wide letters can still exceed it
+func (c domainSummaryPhaseColumn) width(floorPx int, sortable bool) string {
+	const (
+		glyphPx = 8
+		// the header's 16px padding on each side, with a margin
+		paddingPx = 36
+		// the sort button
+		sortPx = 32
+	)
+	needPx := utf8.RuneCountInString(string(c.Phase))*glyphPx + paddingPx
+	if sortable {
+		needPx += sortPx
+	}
+	return strconv.Itoa(max(floorPx, needPx)) + "px"
 }
 
 // manualPhaseColumns returns the manual view's phase columns: every phase_name
@@ -469,7 +491,7 @@ func (m *Module) handleDomainsSummary(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	for _, col := range phases.columns {
-		columns = append(columns, htmlutil.Column{ID: col.ID, Header: string(col.Phase), Sortable: true, Width: "100px"})
+		columns = append(columns, htmlutil.Column{ID: col.ID, Header: string(col.Phase), Sortable: true, Width: col.width(100, true)})
 		fieldFormatters[col.ID] = formatDomainPhaseCell
 	}
 	columns = append(columns, htmlutil.Column{ID: "last_activity", Header: "Last Activity", Sortable: true, Width: htmlutil.TimestampColumnWidth})

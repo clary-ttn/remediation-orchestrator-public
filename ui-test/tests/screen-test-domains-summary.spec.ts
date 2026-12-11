@@ -352,6 +352,21 @@ test('switches Domain Summary results between Touchless, Touchless spec, and Man
         await expect(
             header.getByText('FAST_IN_DOMAIN', { exact: true })
         ).toBeVisible()
+        // a phase name longer than its column's floor shows whole in a crowded table
+        await expect
+            .poll(function isLongPhaseHeaderWhole() {
+                return header
+                    .locator('[data-col-id="phase:FAST_CROSS_DOMAIN"]')
+                    .evaluate(function fits(column) {
+                        const label = column.querySelector(':scope > span')!
+                        return (
+                            label.scrollWidth <= label.clientWidth &&
+                            label.getBoundingClientRect().right <=
+                                column.getBoundingClientRect().right
+                        )
+                    })
+            })
+            .toBe(true)
         await expect(
             header.getByText('Indicators', { exact: true })
         ).toBeVisible()
