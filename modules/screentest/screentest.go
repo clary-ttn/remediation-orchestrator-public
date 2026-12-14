@@ -1314,11 +1314,6 @@ func e2eDomainThresholdOverridePhases(phases []string) []pipeline.PhaseType {
 	return result
 }
 
-// e2eTouchlessScopeFromRegistryChangeID moves the e2e bindings' entrypoint
-// check from the static catalog to the tenant's pipeline registry, which
-// costs the binding an activity
-const e2eTouchlessScopeFromRegistryChangeID = "screentest_e2e_touchless_scope_from_registry"
-
 // e2eTouchlessPipelineScope resolves an e2e touchless pipeline entrypoint name
 // to a scope the tenant registered; an empty name targets the production
 // entrypoint without a read
@@ -1329,14 +1324,6 @@ func (m *Module) e2eTouchlessPipelineScope(ctx workflow.Context, entrypointName 
 	scope := pipeline.PipelineScope{
 		ScriptName:     pipeline.TouchlessPipelineScriptName,
 		EntrypointName: entrypointName,
-	}
-	if workflow.GetVersion(ctx, e2eTouchlessScopeFromRegistryChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		// TODO: delete this branch, and the gate with it, once workflow
-		// histories recorded before this change have aged out of retention
-		if err := catalogE2ETouchlessPipelineScope(scope); err != nil {
-			return pipeline.PipelineScope{}, err
-		}
-		return scope, nil
 	}
 	res, err := m.listPipelinesFn(ctx, pipeline.ListPipelinesArgs{}).Get(ctx)
 	if err != nil {
@@ -1359,20 +1346,10 @@ func (m *Module) e2eTouchlessPipelineScope(ctx workflow.Context, entrypointName 
 	)
 }
 
-// resetScopeFromRegistryChangeID moves the reset bindings' registered-scope
-// check from the static catalog to the tenant's pipeline registry, which
-// costs the binding an activity
-const resetScopeFromRegistryChangeID = "screentest_pipeline_reset_scope_from_registry"
-
 // resetScopeIsRegistered reports whether a reset's pipeline is one the tenant
 // registered. A registered pipeline groups by named domains and racks, so its
 // reset needs the topology to name them
 func (m *Module) resetScopeIsRegistered(ctx workflow.Context, scope pipeline.PipelineScope) (bool, error) {
-	if workflow.GetVersion(ctx, resetScopeFromRegistryChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		// TODO: delete this branch, and the gate with it, once workflow
-		// histories recorded before this change have aged out of retention
-		return catalogResetScopeIsRegistered(scope), nil
-	}
 	res, err := m.listPipelinesFn(ctx, pipeline.ListPipelinesArgs{}).Get(ctx)
 	if err != nil {
 		return false, fmt.Errorf("list registered pipelines: %w", err)

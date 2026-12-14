@@ -47,16 +47,11 @@ type e2eScopeRun struct {
 }
 
 // runE2EFilterRead reads the e2e eligible-node filter of entrypoint through
-// the real binding, replaying the registry gate at version or taking its
-// newest branch when version is nil, for a tenant that registered the given
-// scopes
-func runE2EFilterRead(t *testing.T, entrypoint string, version *workflow.Version, registered ...pipeline.PipelineScope) e2eScopeRun {
+// the real binding, for a tenant that registered the given scopes
+func runE2EFilterRead(t *testing.T, entrypoint string, registered ...pipeline.PipelineScope) e2eScopeRun {
 	t.Helper()
 	var run e2eScopeRun
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
-	if version != nil {
-		env.OnGetVersion(e2eTouchlessScopeFromRegistryChangeID, workflow.DefaultVersion, 1).Return(*version)
-	}
 	get := func(_ context.Context, args pipeline.GetPipelineEligibleNodesFilterArgs) (*pipeline.GetPipelineEligibleNodesFilterResult, error) {
 		run.scopes = append(run.scopes, args.Scope)
 		return &pipeline.GetPipelineEligibleNodesFilterResult{}, nil
@@ -97,38 +92,32 @@ func runE2EFilterRead(t *testing.T, entrypoint string, version *workflow.Version
 
 // an e2e binding accepts an entrypoint the tenant registered under the
 // touchless script, cataloged or not, and refuses one it did not, naming the
-// registered ones. A binding recorded before the gate replays the catalog's
-// answer without reading the registry, and the production entrypoint is
-// never looked up
-func TestE2ETouchlessScopeAsksTheRegistryOnlyAfterTheGate(t *testing.T) {
+// registered ones. The production entrypoint is never looked up
+func TestE2ETouchlessBindingsAskTheRegistryForTheEntrypoint(t *testing.T) {
 	t.Parallel()
 	live := pipeline.TouchlessPipelineScope()
 	canary := pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: "pipeline_canary"}
 	elsewhere := pipeline.PipelineScope{ScriptName: "other.star", EntrypointName: "pipeline_elsewhere"}
-	before := workflow.DefaultVersion
 	cases := []struct {
 		name       string
 		entrypoint string
-		version    *workflow.Version
 		want       pipeline.PipelineScope
 		wantErr    string
 		wantReads  int
 	}{
-		{"registered, uncataloged", canary.EntrypointName, nil, canary, "", 1},
+		{"registered, uncataloged", canary.EntrypointName, canary, "", 1},
 		{
-			"cataloged, unregistered", pipeline.TouchlessPipelineSpecEntrypointName, nil,
+			"cataloged, unregistered", pipeline.TouchlessPipelineSpecEntrypointName,
 			pipeline.PipelineScope{},
 			`unknown pipeline entrypoint "pipeline_spec_main"; registered entrypoints: pipeline_main_live, pipeline_canary`, 1,
 		},
-		{"production", "", nil, live, "", 0},
-		{"replayed, cataloged", pipeline.TouchlessPipelineSpecEntrypointName, &before, pipeline.TouchlessPipelineSpecScope(), "", 0},
-		{"replayed, uncataloged", canary.EntrypointName, &before, pipeline.PipelineScope{}, `unknown pipeline entrypoint "pipeline_canary"; valid entrypoints`, 0},
+		{"production", "", live, "", 0},
 	}
 	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			run := runE2EFilterRead(t, tc.entrypoint, tc.version, live, elsewhere, canary)
+			run := runE2EFilterRead(t, tc.entrypoint, live, elsewhere, canary)
 			if run.registryReads != tc.wantReads {
 				t.Errorf("registry reads = %d, want %d", run.registryReads, tc.wantReads)
 			}

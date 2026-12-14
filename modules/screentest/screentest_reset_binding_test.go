@@ -39,20 +39,16 @@ type resetBindingRun struct {
 // when asked
 func runResetStarlark(t *testing.T, starBody string) resetBindingRun {
 	t.Helper()
-	return runResetStarlarkAt(t, starBody, nil, pipeline.TouchlessPipelineScope())
+	return runResetStarlarkAt(t, starBody, pipeline.TouchlessPipelineScope())
 }
 
-// runResetStarlarkAt is runResetStarlark replaying the registry gate at
-// version, or taking its newest branch when version is nil, for a tenant that
-// registered the given scopes
-func runResetStarlarkAt(t *testing.T, starBody string, version *workflow.Version, registered ...pipeline.PipelineScope) resetBindingRun {
+// runResetStarlarkAt is runResetStarlark for a tenant that registered the
+// given scopes
+func runResetStarlarkAt(t *testing.T, starBody string, registered ...pipeline.PipelineScope) resetBindingRun {
 	t.Helper()
 	var run resetBindingRun
 
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
-	if version != nil {
-		env.OnGetVersion(resetScopeFromRegistryChangeID, workflow.DefaultVersion, 1).Return(*version)
-	}
 	readFn := func(_ context.Context, args getHostnamesInDomainArgs) (*getHostnamesInDomainResult, error) {
 		run.domainReads = append(run.domainReads, args)
 		result := &getHostnamesInDomainResult{Hostnames: []string{"h1", "h2"}, DomainName: "d1"}
@@ -185,9 +181,8 @@ func TestPipelineResetDomainTestBindingScopesTheResetToTheSuite(t *testing.T) {
 
 // the reset bindings ask the registry whether their pipeline is registered:
 // an uncataloged pipeline the tenant registered names its domains and racks,
-// and a cataloged one it never registered does not. A reset recorded before
-// the gate replays the catalog's answer without reading the registry
-func TestPipelineResetBindingsAskTheRegistryOnlyAfterTheGate(t *testing.T) {
+// and a cataloged one it never registered does not
+func TestPipelineResetBindingsAskTheRegistryWhetherThePipelineIsRegistered(t *testing.T) {
 	t.Parallel()
 	uncataloged := pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: "pipeline_canary"}
 	cataloged := pipeline.TouchlessPipelineSpecScope()
@@ -195,25 +190,21 @@ func TestPipelineResetBindingsAskTheRegistryOnlyAfterTheGate(t *testing.T) {
 		"domain": `pipeline_reset_domain("%s", "%s", "h1")`,
 		"test":   `pipeline_reset_domain_test("%s", "%s", "example_screen_test.star", "screen_test_ran", "SNST", "h1")`,
 	}
-	before := workflow.DefaultVersion
 	cases := []struct {
 		name      string
-		version   *workflow.Version
 		scope     pipeline.PipelineScope
 		want      bool
 		wantReads int
 	}{
-		{"registered, uncataloged", nil, uncataloged, true, 1},
-		{"cataloged, unregistered", nil, cataloged, false, 1},
-		{"replayed, uncataloged", &before, uncataloged, false, 0},
-		{"replayed, cataloged", &before, cataloged, true, 0},
+		{"registered, uncataloged", uncataloged, true, 1},
+		{"cataloged, unregistered", cataloged, false, 1},
 	}
 	for binding, call := range calls {
 		for _, tc := range cases {
 			binding, call, tc := binding, call, tc
 			t.Run(binding+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				run := runResetStarlarkAt(t, resetBody(tc.scope, call), tc.version, uncataloged)
+				run := runResetStarlarkAt(t, resetBody(tc.scope, call), uncataloged)
 				if run.err != nil {
 					t.Fatalf("workflow failed: %v", run.err)
 				}

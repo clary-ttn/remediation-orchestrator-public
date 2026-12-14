@@ -116,7 +116,6 @@ def nogo_config(name, out, prefix = "", default = {}, override = {}):
         },
         "SA1019": {
             "exclude_files": {
-                prefix + "modules/screentest/catalog_replay\\.go$": "replays the static pipeline catalog; remove with catalog.go",
                 prefix + "modules/screentest/touchless/catalog_replay\\.go$": "replays the static pipeline catalog; remove with catalog.go",
             },
         },
