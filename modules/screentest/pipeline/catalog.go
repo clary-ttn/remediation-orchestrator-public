@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// This file defines the screentest pipeline catalog: the touchless pipeline
-// scopes and run-selection tags named in code. A cataloged screentest pipeline
-// is identified by its script name and entrypoint name. Keeping this catalog in
-// the pipeline package keeps Starlark wrappers and the tick from duplicating
-// those identity strings; the operator views read the pipeline registry instead
+// This file defines the touchless pipeline scopes and run-selection tags named
+// in code, and the static screentest pipeline catalog built from them. A
+// cataloged screentest pipeline is identified by its script name and
+// entrypoint name. The scope and tag names are current; the catalog is kept
+// only for what was recorded before the pipeline registry, which everything
+// else reads
 package pipeline
 
 import (
@@ -36,6 +37,10 @@ const (
 
 // RegisteredPipeline describes a cataloged screentest pipeline: its scope and
 // the tags that select its runs
+//
+// Deprecated: a tenant's pipelines are the rows of its pipeline registry; use
+// PipelineRegistration from ListPipelineRegistrations. The catalog is kept
+// only so histories and runs recorded before the registry read as they did
 type RegisteredPipeline struct {
 	ID PipelineID
 	// RunSelectionTags must all match for a run to contribute to this pipeline.
@@ -63,9 +68,11 @@ func TouchlessPipelineSpecScope() PipelineScope {
 // by screentest pipeline-scoped update APIs
 //
 // The catalog lists only the pipelines built into this release, so it misses
-// any pipeline a tenant registered on its own. To discover a tenant's
-// pipelines, prefer ListPipelineRegistrations. Workflow code keeps using this
-// list so that replay of existing histories stays deterministic
+// any pipeline a tenant registered on its own
+//
+// Deprecated: use ListPipelineRegistrations, the tenant's pipeline registry.
+// The catalog is kept only so histories and runs recorded before the
+// registry read as they did
 func RegisteredPipelines() []RegisteredPipeline {
 	return []RegisteredPipeline{
 		{
@@ -85,9 +92,11 @@ func RegisteredPipelines() []RegisteredPipeline {
 // pipeline catalog
 //
 // It returns false for a scope that registered in the tenant's pipeline
-// registry but is not cataloged, so prefer the registry to check whether a
-// pipeline is registered. Workflow code keeps calling it so that replay of
-// existing histories stays deterministic
+// registry but is not cataloged
+//
+// Deprecated: check the scope against ListPipelineRegistrations, the tenant's
+// pipeline registry. The catalog is kept only so histories recorded before
+// the registry replay
 func IsRegisteredPipelineScope(scope PipelineScope) bool {
 	for _, registered := range RegisteredPipelines() {
 		if registered.Scope == scope {

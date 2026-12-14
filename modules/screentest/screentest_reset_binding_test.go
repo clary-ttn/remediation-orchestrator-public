@@ -26,19 +26,33 @@ import (
 
 type resetBindingRun struct {
 	domainReads []getHostnamesInDomainArgs
-	domainReset []pipeline.ResetPipelineDomainArgs
-	testsReset  []pipeline.ResetPipelineTestsArgs
-	err         error
+	// registryReads counts the reset's reads of the pipeline registry
+	registryReads int
+	domainReset   []pipeline.ResetPipelineDomainArgs
+	testsReset    []pipeline.ResetPipelineTestsArgs
+	err           error
 }
 
 // runResetStarlark drives the real reset bindings against stubbed activities
-// over a domain d1 whose only rack is r1. Like the real read, the stub
-// names racks only when asked
+// over a domain d1 whose only rack is r1, for a tenant that registered the
+// live touchless pipeline. Like the real read, the stub names racks only
+// when asked
 func runResetStarlark(t *testing.T, starBody string) resetBindingRun {
+	t.Helper()
+	return runResetStarlarkAt(t, starBody, nil, pipeline.TouchlessPipelineScope())
+}
+
+// runResetStarlarkAt is runResetStarlark replaying the registry gate at
+// version, or taking its newest branch when version is nil, for a tenant that
+// registered the given scopes
+func runResetStarlarkAt(t *testing.T, starBody string, version *workflow.Version, registered ...pipeline.PipelineScope) resetBindingRun {
 	t.Helper()
 	var run resetBindingRun
 
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+	if version != nil {
+		env.OnGetVersion(resetScopeFromRegistryChangeID, workflow.DefaultVersion, 1).Return(*version)
+	}
 	readFn := func(_ context.Context, args getHostnamesInDomainArgs) (*getHostnamesInDomainResult, error) {
 		run.domainReads = append(run.domainReads, args)
 		result := &getHostnamesInDomainResult{Hostnames: []string{"h1", "h2"}, DomainName: "d1"}
@@ -64,6 +78,7 @@ func runResetStarlark(t *testing.T, starBody string) resetBindingRun {
 	env.RegisterActivityWithOptions(readFn, activity.RegisterOptions{Name: "screentest/get_hostnames_in_domain"})
 	env.RegisterActivityWithOptions(resetDomainFn, activity.RegisterOptions{Name: "screentest/reset_pipeline_domain"})
 	env.RegisterActivityWithOptions(resetTestsFn, activity.RegisterOptions{Name: "screentest/reset_pipeline_domain_test"})
+	registryReads := stubPipelineRegistry(env, m, registered...)
 
 	modules := scriptrt.NewModules(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
@@ -93,6 +108,7 @@ func runResetStarlark(t *testing.T, starBody string) resetBindingRun {
 		return executeErr
 	})
 	run.err = env.GetWorkflowError()
+	run.registryReads = *registryReads
 	return run
 }
 
@@ -164,5 +180,53 @@ func TestPipelineResetDomainTestBindingScopesTheResetToTheSuite(t *testing.T) {
 	}
 	if len(run.testsReset) != 1 || len(run.testsReset[0].Tests) != 1 || run.testsReset[0].Tests[0].PhaseName != "gpu_burn" {
 		t.Errorf("reset = %+v, want one test scoped to suite gpu_burn", run.testsReset)
+	}
+}
+
+// the reset bindings ask the registry whether their pipeline is registered:
+// an uncataloged pipeline the tenant registered names its domains and racks,
+// and a cataloged one it never registered does not. A reset recorded before
+// the gate replays the catalog's answer without reading the registry
+func TestPipelineResetBindingsAskTheRegistryOnlyAfterTheGate(t *testing.T) {
+	t.Parallel()
+	uncataloged := pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: "pipeline_canary"}
+	cataloged := pipeline.TouchlessPipelineSpecScope()
+	calls := map[string]string{
+		"domain": `pipeline_reset_domain("%s", "%s", "h1")`,
+		"test":   `pipeline_reset_domain_test("%s", "%s", "example_screen_test.star", "screen_test_ran", "SNST", "h1")`,
+	}
+	before := workflow.DefaultVersion
+	cases := []struct {
+		name      string
+		version   *workflow.Version
+		scope     pipeline.PipelineScope
+		want      bool
+		wantReads int
+	}{
+		{"registered, uncataloged", nil, uncataloged, true, 1},
+		{"cataloged, unregistered", nil, cataloged, false, 1},
+		{"replayed, uncataloged", &before, uncataloged, false, 0},
+		{"replayed, cataloged", &before, cataloged, true, 0},
+	}
+	for binding, call := range calls {
+		for _, tc := range cases {
+			binding, call, tc := binding, call, tc
+			t.Run(binding+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				run := runResetStarlarkAt(t, resetBody(tc.scope, call), tc.version, uncataloged)
+				if run.err != nil {
+					t.Fatalf("workflow failed: %v", run.err)
+				}
+				if run.registryReads != tc.wantReads {
+					t.Errorf("registry reads = %d, want %d", run.registryReads, tc.wantReads)
+				}
+				if len(run.domainReads) != 1 || run.domainReads[0].RequireDomainName != tc.want {
+					t.Fatalf("topology reads = %+v, want one with RequireDomainName %v", run.domainReads, tc.want)
+				}
+				if binding == "domain" && run.domainReads[0].ResolveRacks != tc.want {
+					t.Errorf("topology reads = %+v, want ResolveRacks %v", run.domainReads, tc.want)
+				}
+			})
+		}
 	}
 }

@@ -32,6 +32,10 @@ type RegisteredPhase struct {
 // RegisteredPhases returns the ordered phase set for scope. An unregistered scope is
 // an error rather than an empty set: an empty set would make every phase check
 // vacuously pass for a script outside the catalog.
+//
+// Deprecated: a pipeline's phases are its registered spec's; use
+// RegisteredSpecPhases. The cataloged phase sets are kept only so ticks
+// recorded before the registry replay
 func RegisteredPhases(scope PipelineScope) ([]RegisteredPhase, error) {
 	phases, ok := registeredPhasesByScope()[scope]
 	if !ok {

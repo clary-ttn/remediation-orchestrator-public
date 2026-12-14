@@ -274,12 +274,13 @@ func TestValidatePhasesForScope(t *testing.T) {
 
 func resolvedScopeOf(t *testing.T, scope pipeline.PipelineScope) pipeline.ResolvedScope {
 	t.Helper()
-	// a cataloged pipeline is named as its catalog entry's one tag
-	var name string
-	for _, entry := range pipeline.RegisteredPipelines() {
-		if entry.Scope == scope {
-			name = entry.RunSelectionTags[0]
-		}
+	// each touchless pipeline is named as the tag its runs carry
+	name, ok := map[pipeline.PipelineScope]string{
+		pipeline.TouchlessPipelineScope():     pipeline.E2ETouchlessPipelineTag,
+		pipeline.TouchlessPipelineSpecScope(): pipeline.E2ETouchlessSpecPipelineTag,
+	}[scope]
+	if !ok {
+		t.Fatalf("pipeline %s/%s has no tag to name it", scope.ScriptName, scope.EntrypointName)
 	}
 	resolved, err := pipeline.ResolveRunningScope(runningWorkflowCtx(detachedCtx{}, scope.ScriptName, scope.EntrypointName), name)
 	if err != nil {

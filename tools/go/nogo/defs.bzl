@@ -114,6 +114,12 @@ def nogo_config(name, out, prefix = "", default = {}, override = {}):
                 prefix + "modules/": "module constructors",
             },
         },
+        "SA1019": {
+            "exclude_files": {
+                prefix + "modules/screentest/catalog_replay\\.go$": "replays the static pipeline catalog; remove with catalog.go",
+                prefix + "modules/screentest/touchless/catalog_replay\\.go$": "replays the static pipeline catalog; remove with catalog.go",
+            },
+        },
         # Per-file grandfathered ruleguard exceptions are encoded as Where-clause
         # exclusions in tools/go/ruleguard/gorules/rules.go instead, so each rule
         # suppresses only the specific patterns it needs to allow.
@@ -123,7 +129,7 @@ def nogo_config(name, out, prefix = "", default = {}, override = {}):
     # adding to them, so every analyzer carries the shared patterns itself.
     shared = _merge(module_default, default)
     config = {}
-    for analyzer in ["_base", "constructorcheck", "ruleguard", "workflowstartcheck"]:
+    for analyzer in ["_base", "SA1019", "constructorcheck", "ruleguard", "workflowstartcheck"]:
         config[analyzer] = _merge(_merge(shared, module_override.get(analyzer, {})), override.get(analyzer, {}))
     write_file(
         name = name,
