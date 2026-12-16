@@ -1349,6 +1349,9 @@ func (m *Module) e2eTouchlessPipelineScope(ctx workflow.Context, entrypointName 
 // resetScopeIsRegistered reports whether a reset's pipeline is one the tenant
 // registered. A registered pipeline groups by named domains and racks, so its
 // reset needs the topology to name them
+//
+// TODO: delete this once every reset requires a named domain and resolves its
+// racks, which leaves the check with one answer
 func (m *Module) resetScopeIsRegistered(ctx workflow.Context, scope pipeline.PipelineScope) (bool, error) {
 	res, err := m.listPipelinesFn(ctx, pipeline.ListPipelinesArgs{}).Get(ctx)
 	if err != nil {
