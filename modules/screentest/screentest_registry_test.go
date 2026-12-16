@@ -91,7 +91,7 @@ func runE2EFilterRead(t *testing.T, entrypoint string, registered ...pipeline.Pi
 }
 
 // an e2e binding accepts an entrypoint the tenant registered under the
-// touchless script, cataloged or not, and refuses one it did not, naming the
+// touchless script and refuses one it did not, naming the
 // registered ones. The production entrypoint is never looked up
 func TestE2ETouchlessBindingsAskTheRegistryForTheEntrypoint(t *testing.T) {
 	t.Parallel()
@@ -105,9 +105,9 @@ func TestE2ETouchlessBindingsAskTheRegistryForTheEntrypoint(t *testing.T) {
 		wantErr    string
 		wantReads  int
 	}{
-		{"registered, uncataloged", canary.EntrypointName, canary, "", 1},
+		{"registered", canary.EntrypointName, canary, "", 1},
 		{
-			"cataloged, unregistered", pipeline.TouchlessPipelineSpecEntrypointName,
+			"unregistered", pipeline.TouchlessPipelineSpecEntrypointName,
 			pipeline.PipelineScope{},
 			`unknown pipeline entrypoint "pipeline_spec_main"; registered entrypoints: pipeline_main_live, pipeline_canary`, 1,
 		},

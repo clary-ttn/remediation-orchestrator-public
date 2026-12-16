@@ -261,14 +261,6 @@ func (m *Module) beginTick(ctx workflow.Context, spec *pipelineSpec, scope pipel
 		return nil, err
 	}
 	if changeVersion(ctx, pipelineRegistrationChangeID) != workflow.DefaultVersion {
-		// views still select a cataloged pipeline's runs by its catalog tag,
-		// so a spec named otherwise would hide the pipeline's runs from its
-		// pages. Gated: ticks recorded before this version accepted any name
-		// and must replay the same
-		if spec.Name != scope.RunSelectionTag() {
-			return nil, fmt.Errorf("begin_tick: spec name %q differs from %q, the tag pipeline %s/%s's pages select its runs by; name the spec %q",
-				spec.Name, scope.RunSelectionTag(), scope.Scope().ScriptName, scope.Scope().EntrypointName, scope.RunSelectionTag())
-		}
 		// first of the tick's effects, so readers learn the pipeline even from
 		// a tick that fails later. A dry tick records nothing, this included
 		if !dryRun {
@@ -281,14 +273,6 @@ func (m *Module) beginTick(ctx workflow.Context, spec *pipelineSpec, scope pipel
 				return nil, fmt.Errorf("begin_tick: %w", err)
 			}
 		}
-	} else if err = validatePhasesForScope(spec, scope); err != nil {
-		// a tick recorded before registration was held to the catalog's
-		// phases, so it must replay that refusal; a registered pipeline's
-		// spec names its own phases
-		//
-		// TODO: delete this branch with the version gate once no history
-		// recorded before it is retained
-		return nil, fmt.Errorf("begin_tick: %w", err)
 	}
 	// before any node work: a test the spec names but no script registers
 	// would otherwise surface only at launch, after discovery and gating

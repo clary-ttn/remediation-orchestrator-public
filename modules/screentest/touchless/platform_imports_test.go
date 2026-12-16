@@ -125,7 +125,7 @@ var plannerImports = map[string][]string{
 // must sit in exactly one of the two lists, so a new file cannot land
 // unscanned — coverage is the default, exemption is authored
 var nonPlannerFiles = []string{
-	"bcm_health.go", "catalog_replay.go", "config.go", "dispatch.go", "eligible_nodes.go", "engine.go",
+	"bcm_health.go", "config.go", "dispatch.go", "eligible_nodes.go", "engine.go",
 	"engine_execute.go", "engine_execute_judge.go", "engine_execute_pairs.go",
 	"engine_execute_perform.go", "engine_flush.go", "engine_print.go", "engine_reconcile.go",
 	"engine_reconcile_marked.go", "engine_reconcile_strays.go",

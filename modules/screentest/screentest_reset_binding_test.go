@@ -180,12 +180,12 @@ func TestPipelineResetDomainTestBindingScopesTheResetToTheSuite(t *testing.T) {
 }
 
 // the reset bindings ask the registry whether their pipeline is registered:
-// an uncataloged pipeline the tenant registered names its domains and racks,
-// and a cataloged one it never registered does not
+// a pipeline the tenant registered names its domains and racks, and one it
+// never registered does not
 func TestPipelineResetBindingsAskTheRegistryWhetherThePipelineIsRegistered(t *testing.T) {
 	t.Parallel()
-	uncataloged := pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: "pipeline_canary"}
-	cataloged := pipeline.TouchlessPipelineSpecScope()
+	registered := pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: "pipeline_canary"}
+	unregistered := pipeline.TouchlessPipelineSpecScope()
 	calls := map[string]string{
 		"domain": `pipeline_reset_domain("%s", "%s", "h1")`,
 		"test":   `pipeline_reset_domain_test("%s", "%s", "example_screen_test.star", "screen_test_ran", "SNST", "h1")`,
@@ -196,15 +196,15 @@ func TestPipelineResetBindingsAskTheRegistryWhetherThePipelineIsRegistered(t *te
 		want      bool
 		wantReads int
 	}{
-		{"registered, uncataloged", uncataloged, true, 1},
-		{"cataloged, unregistered", cataloged, false, 1},
+		{"registered", registered, true, 1},
+		{"unregistered", unregistered, false, 1},
 	}
 	for binding, call := range calls {
 		for _, tc := range cases {
 			binding, call, tc := binding, call, tc
 			t.Run(binding+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				run := runResetStarlarkAt(t, resetBody(tc.scope, call), uncataloged)
+				run := runResetStarlarkAt(t, resetBody(tc.scope, call), registered)
 				if run.err != nil {
 					t.Fatalf("workflow failed: %v", run.err)
 				}

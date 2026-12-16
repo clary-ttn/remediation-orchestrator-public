@@ -81,8 +81,8 @@ type PipelineDomainThresholdOverride struct {
 	InvalidatedAt     *time.Time `db:"invalidated_at" json:"invalidated_at,omitempty"`
 	InvalidatedReason string     `db:"invalidated_reason" json:"invalidated_reason"`
 	UpdatedAt         time.Time  `db:"updated_at" json:"updated_at"`
-	// ScopeLevel is derived from the phase's registered scope level
-	// (RegisteredPhase.ScopeLevel in phases.go) at write time, never caller-supplied.
+	// ScopeLevel is derived from the phase's scope level in the registered spec
+	// (SpecPhase.ScopeLevel in pipeline_registry.go) at write time, never caller-supplied.
 	ScopeLevel ScopeLevel `db:"scope_level" json:"scope_level"`
 	// Dangling is computed at read time, not persisted: true when the stored phase or
 	// scope_level no longer matches the registry -- surfaced, never silently matched or

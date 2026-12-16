@@ -4,12 +4,6 @@
 package pipeline
 
 import (
-	"bufio"
-	"fmt"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strings"
 	"testing"
 )
 
@@ -69,68 +63,4 @@ func TestPipelineVocabularyStringValues(t *testing.T) {
 			t.Errorf("%s: Go enum value %q != expected %q (workflow-facing string contract)", c.name, c.got, c.expected)
 		}
 	}
-}
-
-// TestEveryRegisteredPhaseIsInStarlarkContractFixture also covers registry entries
-// absent from the string-value pins above. The synthetic PHASE fixture keeps the
-// workflow vocabulary independent of the Go registry.
-func TestEveryRegisteredPhaseIsInStarlarkContractFixture(t *testing.T) {
-	starlarkPhases, err := parseStarlarkPhaseStruct(filepath.Join("testdata", "phase_vocabulary_contract.star"))
-	if err != nil {
-		t.Fatalf("parse PHASE struct: %v", err)
-	}
-
-	for _, pipeline := range RegisteredPipelines() {
-		phases, err := RegisteredPhases(pipeline.Scope)
-		if err != nil {
-			t.Fatalf("RegisteredPhases(%s): %v", pipeline.ID, err)
-		}
-		for _, phase := range phases {
-			if phase.Name == PhaseNone {
-				continue
-			}
-			if !starlarkPhases[string(phase.Name)] {
-				t.Errorf("%s registers phase %s, missing from PHASE in phase_vocabulary_contract.star",
-					pipeline.ID, phase.Name)
-			}
-		}
-	}
-}
-
-// parseStarlarkPhaseStruct reads path and returns the set of string values assigned
-// inside the PHASE = struct(...) block. It is deliberately narrow: it only needs to
-// parse this one struct shape, not general Starlark.
-func parseStarlarkPhaseStruct(path string) (map[string]bool, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	fieldPattern := regexp.MustCompile(`^\s*[A-Z_]+\s*=\s*"([^"]*)"\s*,?\s*$`)
-	values := make(map[string]bool)
-	inStruct := false
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !inStruct {
-			if strings.HasPrefix(strings.TrimSpace(line), "PHASE = struct(") {
-				inStruct = true
-			}
-			continue
-		}
-		if strings.HasPrefix(strings.TrimSpace(line), ")") {
-			break
-		}
-		if match := fieldPattern.FindStringSubmatch(line); match != nil {
-			values[match[1]] = true
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	if !inStruct {
-		return nil, fmt.Errorf("parse PHASE struct: no \"PHASE = struct(\" block found in %s", path)
-	}
-	return values, nil
 }

@@ -114,11 +114,6 @@ def nogo_config(name, out, prefix = "", default = {}, override = {}):
                 prefix + "modules/": "module constructors",
             },
         },
-        "SA1019": {
-            "exclude_files": {
-                prefix + "modules/screentest/touchless/catalog_replay\\.go$": "replays the static pipeline catalog; remove with catalog.go",
-            },
-        },
         # Per-file grandfathered ruleguard exceptions are encoded as Where-clause
         # exclusions in tools/go/ruleguard/gorules/rules.go instead, so each rule
         # suppresses only the specific patterns it needs to allow.
