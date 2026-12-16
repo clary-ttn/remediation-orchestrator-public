@@ -4,6 +4,9 @@
 // This file names the touchless pipeline's script, workflows and run-selection
 // tags in code, for the callers that address that pipeline directly. Which
 // pipelines a tenant runs is its pipeline registry's answer, not this file's
+//
+// TODO: delete this file once the APIs no longer default to this scope and
+// take a registered pipeline's name instead
 package pipeline
 
 const (
