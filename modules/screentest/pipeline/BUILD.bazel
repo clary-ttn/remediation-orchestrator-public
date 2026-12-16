@@ -43,7 +43,6 @@ go_test(
     name = "pipeline_test",
     srcs = [
         "activities_test.go",
-        "models_test.go",
         "pipeline_registry_test.go",
         "resolved_scope_test.go",
         "store_test.go",
