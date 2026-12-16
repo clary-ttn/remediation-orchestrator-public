@@ -12,7 +12,6 @@ go_library(
         "claimed_node.go",
         "launch_args.go",
         "models.go",
-        "phases.go",
         "pipeline_registry.go",
         "reset_from_phase.go",
         "resolved_scope.go",
@@ -44,7 +43,7 @@ go_test(
     name = "pipeline_test",
     srcs = [
         "activities_test.go",
-        "phases_test.go",
+        "models_test.go",
         "pipeline_registry_test.go",
         "resolved_scope_test.go",
         "store_test.go",

@@ -5,6 +5,7 @@ package pipeline
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -138,9 +139,9 @@ func (t NodeTransitionType) Valid() bool {
 }
 
 // PhaseType identifies a stage in a pipeline's phase sequence (e.g. SNST, MNST).
-// It is stored as text and validated against the pipeline's registered set (see
-// phases.go) rather than a closed database enum, so new phases can be added
-// without a schema migration.
+// It is stored as text and validated against the phases of the pipeline's
+// registered spec rather than a closed database enum, so new phases can be
+// added without a schema migration.
 type PhaseType string
 
 const (
@@ -172,6 +173,23 @@ func (p PhaseType) Valid() bool {
 	}
 	return true
 }
+
+// NormalizePhaseToken canonicalizes a phase name arriving from outside Go -- a
+// Starlark argument, a query parameter, a stored row. It deliberately does not
+// consult the registry (normalized at the boundary, validated in the store once
+// scope is known).
+func NormalizePhaseToken(raw string) PhaseType {
+	return PhaseType(strings.ToUpper(strings.TrimSpace(raw)))
+}
+
+// ScopeLevel is the unit a phase groups nodes by. It determines the scope level a
+// threshold override is filed at, and the level a rollup reports.
+type ScopeLevel string
+
+const (
+	ScopeLevelRack   ScopeLevel = "rack"
+	ScopeLevelDomain ScopeLevel = "domain"
+)
 
 // ReasonCodeType is the type of reason code
 // This maps to screentest_pipeline_reason_code_type in the database
