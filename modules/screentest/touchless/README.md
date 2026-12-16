@@ -17,7 +17,7 @@ read).
 ```
 engine (Starlark)              sequences the primitives
   └─ Module primitives         compose: fetch, then plan, then run
-       module.go tick.go engine.go engine_print.go
+       module.go tick.go catalog_replay.go engine.go engine_print.go
        engine_execute.go engine_execute_judge.go engine_execute_pairs.go
        engine_execute_perform.go
        engine_select.go engine_walk.go
