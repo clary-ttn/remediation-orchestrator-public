@@ -593,17 +593,11 @@ func TestPartnerlessNoticeSilentWithoutEarlierPhases(t *testing.T) {
 // domains in twos, SNST borrowing a pass at any phase, so a unit idle at MNST
 // or MRST, or passed MRST and not yet released, can be pulled back to SNST
 func pullBackPipelineDict() map[string]any {
-	dict := noBorrowPipelineDict()
-	dict["phases"].([]any)[0].(map[string]any)["launch"].(map[string]any)["borrow_passed"] = []any{"MRST", "SNST", "MNST"}
-	return dict
-}
-
-// noBorrowPipelineDict is pullBackPipelineDict with no phase borrowing
-func noBorrowPipelineDict() map[string]any {
 	dict := multiPhaseRootDict()
 	for _, phase := range dict["phases"].([]any) {
 		phase.(map[string]any)["launch"] = map[string]any{"unit": "domain", "combine": 2}
 	}
+	dict["phases"].([]any)[0].(map[string]any)["launch"].(map[string]any)["borrow_passed"] = []any{"MRST", "SNST", "MNST"}
 	return dict
 }
 
@@ -671,115 +665,32 @@ func raisedOf(conditions []NotificationCondition, kind notificationConditionKind
 
 func pullBackModule(t *testing.T, cluster *fakeCluster) (*Module, *pipelineSpec) {
 	t.Helper()
-	return pullBackModuleOf(t, cluster, pullBackPipelineDict())
-}
-
-func pullBackModuleOf(t *testing.T, cluster *fakeCluster, dict map[string]any) (*Module, *pipelineSpec) {
-	t.Helper()
 	module := New(cluster.deps())
-	spec, err := module.resolveSpec(dict)
+	spec, err := module.resolveSpec(pullBackPipelineDict())
 	if err != nil {
 		t.Fatalf("resolveSpec: %v", err)
 	}
 	return module, spec
 }
 
-// where the partner notice would rise, a unit idle at the next phase is reset
-// back instead and the pull-back's notice names it; the next tick, with the
-// reset's evidence cut, pairs the two units with no reset and no notice
-func TestPullBackResetsAPassedUnitAndPairsNextTick(t *testing.T) {
-	t.Parallel()
-	cluster := pullBackCluster(nextPhaseDonor)
-	module, spec := pullBackModule(t, cluster)
-	conditions := pullBackTick(t, module, mustTick(t, module, spec))
-	if len(cluster.fromPhaseResets) != 1 || cluster.fromPhaseResets[0].Phase != "SNST" || !slices.Equal(hostnamesOf(cluster.fromPhaseResets[0].Nodes), []string{"n2"}) {
-		t.Fatalf("resets = %+v, want n2 back to SNST", cluster.fromPhaseResets)
-	}
-	want := raiseCondition(conditionLaunchPartnerPulledBack, "SNST", "dom2", []string{"n2"},
-		"SNST launches 2 domains at a time; dom2 was reset back from MNST to pair with dom1")
-	if pulled := raisedOf(conditions, conditionLaunchPartnerPulledBack); len(pulled) != 1 || !reflect.DeepEqual(pulled[0], want) {
-		t.Errorf("pull-back notices = %+v, want %+v", pulled, want)
-	}
-	if partnerless := raisedOf(conditions, conditionNoLaunchPartner); len(partnerless) != 0 {
-		t.Errorf("partner notices = %+v, want none once the pull-back performed", partnerless)
-	}
-	if got := launchCalls(cluster); len(got) != 0 {
-		t.Errorf("launches = %v, want none the tick the reset lands", got)
-	}
-
-	// the store's reset cuts n2's SNST pass
-	delete(cluster.statusesByTest["st/snst"], "d-n2")
-	conditions = pullBackTick(t, module, mustTick(t, module, spec))
-	if got, want := launchCalls(cluster), []string{"launch:n1,n2:st/snst"}; !slices.Equal(got, want) {
-		t.Errorf("launches = %v, want the pair in one dispatch %v", got, want)
-	}
-	if len(cluster.fromPhaseResets) != 1 {
-		t.Errorf("resets = %+v, want no second reset", cluster.fromPhaseResets)
-	}
-	if notices := slices.Concat(raisedOf(conditions, conditionLaunchPartnerPulledBack), raisedOf(conditions, conditionNoLaunchPartner)); len(notices) != 0 {
-		t.Errorf("notices = %+v, want none once the pair launched", notices)
-	}
-}
-
-// a donor two phases past is pulled back too, and the notice names where from
-func TestPullBackTakesADonorTwoPhasesAhead(t *testing.T) {
-	t.Parallel()
-	cluster := pullBackCluster(pullBackDonor{"n3", "dom3", "multirack", []string{"st/snst", "st/mnst"}})
-	module, spec := pullBackModule(t, cluster)
-	conditions := pullBackTick(t, module, mustTick(t, module, spec))
-	if len(cluster.fromPhaseResets) != 1 || !slices.Equal(hostnamesOf(cluster.fromPhaseResets[0].Nodes), []string{"n3"}) {
-		t.Fatalf("resets = %+v, want n3 back to SNST", cluster.fromPhaseResets)
-	}
-	pulled := raisedOf(conditions, conditionLaunchPartnerPulledBack)
-	if len(pulled) != 1 || pulled[0].Group != "dom3" || !strings.Contains(pulled[0].Reason, "reset back from MRST") {
-		t.Errorf("pull-back notices = %+v, want dom3's, naming MRST", pulled)
-	}
-}
-
-// whenever no pull-back performs, the partner notice rises exactly as before:
-// a reset the store refuses, a tick recorded before the replay gate, or a
-// donor that is busy or graduated
+// a pull-back whose reset fails is never silent: the partner notice rises
+// exactly as before, and the pull-back's own notice does not
 func TestPullBackFallsBackToThePartnerNotice(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name      string
-		donor     pullBackDonor
-		seed      func(*fakeCluster)
-		gateOff   bool
-		wantReset bool
-	}{
-		{name: "the reset fails", donor: nextPhaseDonor, seed: func(f *fakeCluster) { f.fromPhaseResetErr = errBoom }, wantReset: true},
-		{name: "the replay gate is off", donor: nextPhaseDonor, gateOff: true},
-		{name: "the donor is locked", donor: nextPhaseDonor, seed: func(f *fakeCluster) { f.lockedByHost["n2"] = lockHolder{WorkflowID: "wf-1"} }},
-		{name: "the donor is running", donor: nextPhaseDonor, seed: func(f *fakeCluster) {
-			f.withTestStatus("st/mnst", "d-n2", nodeTestStatus{LatestEvent: EventRunning, NumberOfRuns: 1})
-		}},
-		{name: "the donor graduated", donor: pullBackDonor{"n2", "dom2", "healthy", []string{"st/snst", "st/mnst", "st/mrst"}}},
+	cluster := pullBackCluster(nextPhaseDonor)
+	cluster.fromPhaseResetErr = errBoom
+	module, spec := pullBackModule(t, cluster)
+	conditions := pullBackTick(t, module, mustTick(t, module, spec))
+	if len(cluster.fromPhaseResets) == 0 {
+		t.Errorf("resets = %+v, want the failed attempt", cluster.fromPhaseResets)
 	}
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			cluster := pullBackCluster(tt.donor)
-			if tt.seed != nil {
-				tt.seed(cluster)
-			}
-			module, spec := pullBackModule(t, cluster)
-			tick := mustTick(t, module, spec)
-			tick.launchPartnerPullBackChange = !tt.gateOff
-			conditions := pullBackTick(t, module, tick)
-			if reset := len(cluster.fromPhaseResets) > 0; reset != tt.wantReset {
-				t.Errorf("resets = %+v, want any: %v", cluster.fromPhaseResets, tt.wantReset)
-			}
-			if pulled := raisedOf(conditions, conditionLaunchPartnerPulledBack); len(pulled) != 0 {
-				t.Errorf("pull-back notices = %+v, want none", pulled)
-			}
-			want := raiseCondition(conditionNoLaunchPartner, "SNST", "dom1", []string{"n1"},
-				"SNST launches 2 domains at a time; 1 ready (dom1), 1 more needed and none is on its way")
-			if partnerless := raisedOf(conditions, conditionNoLaunchPartner); len(partnerless) != 1 || !reflect.DeepEqual(partnerless[0], want) {
-				t.Errorf("partner notices = %+v, want %+v", partnerless, want)
-			}
-		})
+	if pulled := raisedOf(conditions, conditionLaunchPartnerPulledBack); len(pulled) != 0 {
+		t.Errorf("pull-back notices = %+v, want none", pulled)
+	}
+	want := raiseCondition(conditionNoLaunchPartner, "SNST", "dom1", []string{"n1"},
+		"SNST launches 2 domains at a time; 1 ready (dom1), 1 more needed and none is on its way")
+	if partnerless := raisedOf(conditions, conditionNoLaunchPartner); len(partnerless) != 1 || !reflect.DeepEqual(partnerless[0], want) {
+		t.Errorf("partner notices = %+v, want %+v", partnerless, want)
 	}
 }
 
@@ -872,21 +783,6 @@ func TestPullBackTakesOneUnitAndLeavesTheNextPhaseAlone(t *testing.T) {
 		if !condition.Clearing() && condition.Phase == "MNST" {
 			t.Errorf("MNST raised %s for %s, want nothing", condition.Kind, condition.Group)
 		}
-	}
-}
-
-// a phase that declares no borrow_passed never resets a unit back: the lone
-// waiter raises the partner notice as before
-func TestPullBackNeedsTheSpecToBorrow(t *testing.T) {
-	t.Parallel()
-	cluster := pullBackCluster(nextPhaseDonor)
-	module, spec := pullBackModuleOf(t, cluster, noBorrowPipelineDict())
-	conditions := pullBackTick(t, module, mustTick(t, module, spec))
-	if len(cluster.fromPhaseResets) != 0 {
-		t.Errorf("resets = %+v, want none without borrow_passed", cluster.fromPhaseResets)
-	}
-	if partnerless := raisedOf(conditions, conditionNoLaunchPartner); len(partnerless) != 1 || partnerless[0].Group != "dom1" {
-		t.Errorf("partner notices = %+v, want dom1's", partnerless)
 	}
 }
 

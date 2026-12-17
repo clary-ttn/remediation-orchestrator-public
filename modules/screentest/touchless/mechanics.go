@@ -903,8 +903,8 @@ const (
 	// a launch unit left waiting with no partner on its way raises
 	// no_launch_partner, a send a tick recorded before it never made
 	noLaunchPartnerChangeID = "touchless_no_launch_partner"
-	// where no_launch_partner would rise, a unit that already passed the phase
-	// is reset back to it to pair, a reset a tick recorded before it never made
+	// a later phase reads a node a test reset sent back this tick as coming,
+	// where a tick recorded before it judged the node by its old evidence
 	launchPartnerPullBackChangeID = "touchless_launch_partner_pull_back"
 )
 

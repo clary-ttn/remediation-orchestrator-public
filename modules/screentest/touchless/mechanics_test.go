@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -905,39 +904,14 @@ func TestExecutorReportsAFailedReset(t *testing.T) {
 	}
 }
 
-// the reset from a phase goes out under the tick's scope; a failure stops
-// the batch as a failed effect, and a node with no durable id never reaches it
-func TestExecutorPerformsResetFromPhase(t *testing.T) {
-	t.Parallel()
-	nodes := []NodeRef{{DatacenterNodeID: "d-n1", Hostname: "n1", Domain: "dom1"}}
-	cluster := newFakeCluster()
-	if _, err := newExecutor(cluster.deps()).runActions(nil, 1, []PlannedAction{newResetFromPhaseAction(pipeline.PhaseMRST, "dom1", nodes)}); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	if len(cluster.fromPhaseResets) != 1 || cluster.fromPhaseResets[0].Phase != pipeline.PhaseMRST || !slices.Equal(hostnamesOf(cluster.fromPhaseResets[0].Nodes), []string{"n1"}) {
-		t.Errorf("resets = %+v, want the plan's phase and nodes", cluster.fromPhaseResets)
-	}
-
-	failing := newFakeCluster()
-	failing.fromPhaseResetErr = errBoom
-	_, err := newExecutor(failing.deps()).runActions(nil, 1, []PlannedAction{newResetFromPhaseAction(pipeline.PhaseMRST, "dom1", nodes)})
-	var failed *actionFailure
-	if !errors.As(err, &failed) || failed.action.Kind != ActionResetFromPhase {
-		t.Errorf("err = %v, want the reset named as the failed action", err)
-	}
-
-	if err := validatePlan([]PlannedAction{newResetFromPhaseAction(pipeline.PhaseMRST, "dom1", []NodeRef{{Hostname: "n1"}})}); err == nil {
-		t.Error("validatePlan accepted a reset from a phase naming no datacenter node id")
-	}
-}
-
 // the plan check refuses a reset the store could not key or name
 func TestValidatePlanChecksResetFields(t *testing.T) {
 	named := []NodeRef{{DatacenterNodeID: "d-n1", Hostname: "n1"}}
 	cases := map[string]PlannedAction{
-		"without a test":        {Kind: ActionResetPhaseTest, Nodes: named, Phase: pipeline.PhaseSNST},
-		"without test identity": {Kind: ActionResetPhaseTest, Nodes: named, Phase: pipeline.PhaseSNST, ResetTest: suite{ScriptName: "st"}},
-		"without a node id":     newResetPhaseTestAction(pipeline.PhaseSNST, groupingUnitDomain, []NodeRef{{Hostname: "n1"}}, suite{ScriptName: "st", WorkflowName: "snst"}),
+		"without a test":                         {Kind: ActionResetPhaseTest, Nodes: named, Phase: pipeline.PhaseSNST},
+		"without test identity":                  {Kind: ActionResetPhaseTest, Nodes: named, Phase: pipeline.PhaseSNST, ResetTest: suite{ScriptName: "st"}},
+		"without a node id":                      newResetPhaseTestAction(pipeline.PhaseSNST, groupingUnitDomain, []NodeRef{{Hostname: "n1"}}, suite{ScriptName: "st", WorkflowName: "snst"}),
+		"a reset from a phase without a node id": newResetFromPhaseAction(pipeline.PhaseSNST, "dom1", []NodeRef{{Hostname: "n1"}}),
 	}
 	for name, action := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -57,8 +57,8 @@ type TickContext struct {
 	noLaunchPartnerChange bool
 	// launchPartnerPullBackChange is the tick's one answer to the
 	// touchless_launch_partner_pull_back replay gate: false only on a tick
-	// recorded before it, which never resets a unit back to pair; deleted with
-	// the gate
+	// recorded before it, whose later phases still judge a node its test
+	// reset sent back; deleted with the gate
 	launchPartnerPullBackChange bool
 	// memo holds the tick's lazily filled reads and derived verdicts
 	memo tickMemo

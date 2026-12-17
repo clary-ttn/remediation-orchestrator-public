@@ -82,7 +82,7 @@ type pullBackPlan struct {
 // partner notice would rise, each reset its own batch so its failure stays
 // its own; it reports whether any was planned
 func (t *tickRun) planPullBack(waiting []launchUnit, partnerless string) (bool, error) {
-	if partnerless == "" || !t.tick.launchPartnerPullBackChange || len(t.phase.BorrowPassed) == 0 {
+	if partnerless == "" || len(t.phase.BorrowPassed) == 0 {
 		return false, nil
 	}
 	labels := make([]string, 0, len(waiting))
@@ -208,7 +208,6 @@ func (t *tickRun) unitMembers(into []unitMember, members *phaseMembers) ([]unitM
 			hostname: hostname,
 			label:    groupOf(members.refs[hostname], t.phase.LaunchUnit),
 			verdict:  verdict,
-			ref:      members.refs[hostname],
 		})
 	}
 	return into, nil

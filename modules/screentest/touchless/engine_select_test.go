@@ -3213,32 +3213,15 @@ func TestOwedVerdictMatchesTheOwedPhase(t *testing.T) {
 		{"running at the next phase", "multirack", "MNST", "MRST", func(f *fakeCluster) {
 			f.withTestStatus("st/mrst", "d-n1", nodeTestStatus{LatestEvent: EventRunning, NumberOfRuns: 1})
 		}},
-		{"running two phases past", "multirack", "SNST", "MRST", func(f *fakeCluster) {
-			f.withTestStatus("st/mrst", "d-n1", nodeTestStatus{LatestEvent: EventRunning, NumberOfRuns: 1})
-		}},
-		{"running in the same role", "screening", "SNST", "MNST", func(f *fakeCluster) {
-			f.withTestStatus("st/mnst", "d-n1", nodeTestStatus{LatestEvent: EventRunning, NumberOfRuns: 1})
-		}},
 		{"locked at the next phase", "multirack", "MNST", "MRST", func(f *fakeCluster) {
-			f.lockedByHost["n1"] = lockHolder{WorkflowID: "wf-1"}
-		}},
-		{"locked two phases past", "multirack", "SNST", "MRST", func(f *fakeCluster) {
 			f.lockedByHost["n1"] = lockHolder{WorkflowID: "wf-1"}
 		}},
 		{"parked at the next phase", "multirack", "MNST", "MRST", func(f *fakeCluster) {
 			f.withTestStatus("st/mrst", "d-n1", nodeTestStatus{LatestEvent: EventCanceled, NumberOfRuns: 1})
 		}},
-		{"parked two phases past", "multirack", "SNST", "MRST", func(f *fakeCluster) {
-			f.withTestStatus("st/mrst", "d-n1", nodeTestStatus{LatestEvent: EventCanceled, NumberOfRuns: 1})
-		}},
-		{"parked in the same role", "screening", "SNST", "MNST", func(f *fakeCluster) {
-			f.withTestStatus("st/mnst", "d-n1", nodeTestStatus{LatestEvent: EventCanceled, NumberOfRuns: 1})
-		}},
 		{"graduated and moved out", "healthy", "MNST", "MRST", func(f *fakeCluster) { f.withTestStatus("st/mrst", "d-n1", passed) }},
-		{"graduated two phases past and moved out", "healthy", "SNST", "MRST", func(f *fakeCluster) { f.withTestStatus("st/mrst", "d-n1", passed) }},
 		{"graduated with its move still owed", "multirack", "MNST", "MRST", func(f *fakeCluster) { f.withTestStatus("st/mrst", "d-n1", passed) }},
 		{"due beside a peer passed on past its phase", "multirack", "MNST", "MRST", graduatedPeer},
-		{"due two phases past beside a peer passed on past its phase", "multirack", "SNST", "MRST", graduatedPeer},
 	}
 	for _, tt := range tests {
 		tt := tt

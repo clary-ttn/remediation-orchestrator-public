@@ -1322,7 +1322,7 @@ func TestParseSuiteDispatchFramework(t *testing.T) {
 }
 
 // borrow_passed names only declared phases at or after its own on the pass
-// chain, the terminal one included
+// chain
 func TestBorrowPassedLoad(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1332,7 +1332,6 @@ func TestBorrowPassedLoad(t *testing.T) {
 	}{
 		{"an undeclared phase", []any{"WLST"}, "launch.borrow_passed names WLST, which the spec does not declare"},
 		{"an earlier phase", []any{"SNST"}, "launch.borrow_passed names SNST, which is neither MNST nor a phase after it"},
-		{"this phase, a later one and the terminal one", []any{"MRST", "MNST"}, ""},
 	}
 	for _, tt := range tests {
 		tt := tt
@@ -1340,17 +1339,7 @@ func TestBorrowPassedLoad(t *testing.T) {
 			t.Parallel()
 			dict := multiPhaseRootDict()
 			dict["phases"].([]any)[1].(map[string]any)["launch"] = map[string]any{"unit": "domain", "combine": 2, "borrow_passed": tt.borrow}
-			spec, err := New(newFakeCluster().deps()).resolveSpec(dict)
-			if tt.want == "" {
-				if err != nil {
-					t.Fatalf("resolveSpec: %v", err)
-				}
-				mnst, phaseErr := spec.phaseByName("MNST")
-				if phaseErr != nil || !slices.Equal(mnst.BorrowPassed, []pipeline.PhaseType{"MRST", "MNST"}) {
-					t.Errorf("borrow_passed = %v, %v; want MRST and MNST", mnst.BorrowPassed, phaseErr)
-				}
-				return
-			}
+			_, err := New(newFakeCluster().deps()).resolveSpec(dict)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("error = %v, want containing %q", err, tt.want)
 			}

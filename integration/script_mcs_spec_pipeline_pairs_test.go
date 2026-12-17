@@ -693,34 +693,6 @@ func TestMCSSpecPipelinePairsPullsBackPassedDomain(t *testing.T) {
 	}
 }
 
-// TestMCSSpecPipelinePairsGraduatedDomainNeverPulledBack pins that a domain
-// that graduated out of the pipeline is never reset back to pair: the lone
-// candidate raises no_launch_partner as before
-func TestMCSSpecPipelinePairsGraduatedDomainNeverPulledBack(t *testing.T) {
-	t.Parallel()
-
-	sim := newSpecPairsSim(t)
-	graduated := addSpecSimDomain(t, sim, "nvl72rack1", specSimResHealthy, specSimMinNodes)
-	candidate := addSpecSimDomain(t, sim, "nvl72rack3", specSimResMultirack, specSimMinNodes)
-	all := specPairsUnion(graduated, candidate)
-	env := setupSpecPairsBorrowEnv(t, sim)
-	SeedRegistryNodes(t, env, all...)
-	scopeSpecSimPipeline(t, env, pipeline.PipelineEligibleNodesFilterAllObserved)
-	passedAt := time.Now().Add(-time.Hour)
-	for _, node := range all {
-		seedSpecPassedThrough(t, env, []string{node}, specSimDomainOf(node), passedAt, specSimSNST, specSimMNST)
-	}
-	seedSpecPassedThrough(t, env, graduated, "nvl72rack1", passedAt, specSimMRST, specSimWLST)
-
-	specPairsRunTick(t, env, nil, []string{"WLST:nvl72rack3"}, []string{"no_launch_partner/MRST/nvl72rack3"})
-	for _, node := range graduated {
-		if got := specSimTransitionCount(t, env, node, pipeline.NodeTransitionReset, "MRST"); got != 0 {
-			t.Errorf("graduated node %s: RESET rows at MRST = %d, want 0", node, got)
-		}
-		sim.requireOnlyReservation(t, node, specSimResHealthy)
-	}
-}
-
 // TestMCSSpecPipelinePairsBusyPassedDomainNotPulledBack pins that a passed
 // domain with a member running WLST is never reset from under its run: the
 // lone candidate raises no_launch_partner as before

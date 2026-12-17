@@ -148,7 +148,7 @@ func (f memberFacts) atOwedPhase(ref NodeRef) memberFacts {
 		f.Evidence = f.Walk.Snapshot.Disposition
 	}
 	f.stampGroup(ref, judged.GroupingUnit)
-	// the owed phase never marks a member owing it (peerMarkApplies), so its build leaves the mark unset
+	// the owed phase never marks a member owing it (markPeerPassedOn), so its build leaves the mark unset
 	f.PeerPassedOn = false
 	return f
 }
@@ -166,14 +166,6 @@ func (f *memberFacts) stampGroup(ref NodeRef, unit groupingUnit) {
 // phase's own
 func (f *memberFacts) placeIn(judged phaseSpec) {
 	f.Discovered = f.Located != nil && f.Located.name == judged.Role
-}
-
-// peerMarkApplies says the judged phase's build asks whether a group peer
-// passed on past the phase the member owes: only a member owing another,
-// wider-than-node phase is asked
-func (f *memberFacts) peerMarkApplies(judged phaseSpec) bool {
-	owed := &f.Walk
-	return f.Group != "" && !owed.Graduated && !owed.owes(judged) && owed.Phase.GroupingUnit != groupingUnitNode
 }
 
 // setFacts replaces a located member's facts and drops its verdict, so no
@@ -546,7 +538,7 @@ func markPeerPassedOn(spec *pipelineSpec, members *phaseMembers) error {
 	for _, hostname := range hostnames {
 		f := members.facts[hostname]
 		owed := &f.Walk
-		if !f.peerMarkApplies(members.phase) {
+		if f.Group == "" || owed.Graduated || owed.owes(members.phase) || owed.Phase.GroupingUnit == groupingUnitNode {
 			continue
 		}
 		key := groupOwes{group: f.Group, owed: owed.Phase.Name}
