@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,7 +106,7 @@ func TestExecutorMoveCarriesReason(t *testing.T) {
 }
 
 func TestExecutorFailsClosedOnEmptyNodes(t *testing.T) {
-	kinds := []ActionKind{ActionQuiesce, ActionResume, ActionMove, ActionLaunch, ActionRecord, ActionResetPhaseTest}
+	kinds := []ActionKind{ActionQuiesce, ActionResume, ActionMove, ActionLaunch, ActionRecord, ActionResetPhaseTest, ActionResetFromPhase}
 	for _, kind := range kinds {
 		t.Run(string(kind), func(t *testing.T) {
 			cluster := newFakeCluster()
@@ -901,6 +902,32 @@ func TestExecutorReportsAFailedReset(t *testing.T) {
 	var failed *actionFailure
 	if !errors.As(err, &failed) || failed.action.Kind != ActionResetPhaseTest {
 		t.Errorf("err = %v, want the reset named as the failed action", err)
+	}
+}
+
+// the reset from a phase goes out under the tick's scope; a failure stops
+// the batch as a failed effect, and a node with no durable id never reaches it
+func TestExecutorPerformsResetFromPhase(t *testing.T) {
+	t.Parallel()
+	nodes := []NodeRef{{DatacenterNodeID: "d-n1", Hostname: "n1", Domain: "dom1"}}
+	cluster := newFakeCluster()
+	if _, err := newExecutor(cluster.deps()).runActions(nil, 1, []PlannedAction{newResetFromPhaseAction(pipeline.PhaseMRST, "dom1", nodes)}); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(cluster.fromPhaseResets) != 1 || cluster.fromPhaseResets[0].Phase != pipeline.PhaseMRST || !slices.Equal(hostnamesOf(cluster.fromPhaseResets[0].Nodes), []string{"n1"}) {
+		t.Errorf("resets = %+v, want the plan's phase and nodes", cluster.fromPhaseResets)
+	}
+
+	failing := newFakeCluster()
+	failing.fromPhaseResetErr = errBoom
+	_, err := newExecutor(failing.deps()).runActions(nil, 1, []PlannedAction{newResetFromPhaseAction(pipeline.PhaseMRST, "dom1", nodes)})
+	var failed *actionFailure
+	if !errors.As(err, &failed) || failed.action.Kind != ActionResetFromPhase {
+		t.Errorf("err = %v, want the reset named as the failed action", err)
+	}
+
+	if err := validatePlan([]PlannedAction{newResetFromPhaseAction(pipeline.PhaseMRST, "dom1", []NodeRef{{Hostname: "n1"}})}); err == nil {
+		t.Error("validatePlan accepted a reset from a phase naming no datacenter node id")
 	}
 }
 

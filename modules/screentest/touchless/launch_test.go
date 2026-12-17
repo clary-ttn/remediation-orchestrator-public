@@ -909,6 +909,29 @@ func TestPlanPhaseLaunchesHoldsOnRetestMembers(t *testing.T) {
 	}
 }
 
+// a member coming back by itself to work elsewhere neither holds the cohort
+// nor joins it: the due peer launches alone
+func TestPlanPhaseLaunchesLaunchesPastMembersComingElsewhere(t *testing.T) {
+	t.Parallel()
+	phase := launchPhase()
+	away := nodePhaseSnapshot{NodeRef: NodeRef{Hostname: "n1", DatacenterNodeID: "d1"}, LatestEvent: EventPassed, NumberOfRuns: 1, Disposition: dispositionSettledPass}
+	due := nodePhaseSnapshot{NodeRef: NodeRef{Hostname: "n2", DatacenterNodeID: "d2"}, LatestEvent: EventNone, Disposition: dispositionFirstLaunch}
+	for _, verdict := range []memberVerdict{
+		{State: stateComing, Coming: comingUpstream, Owed: "SNST"},
+		{State: stateComing, Coming: comingResetBack, Owed: "SNST"},
+	} {
+		verdict := verdict
+		t.Run(string(verdict.Coming), func(t *testing.T) {
+			t.Parallel()
+			verdicts := map[string]memberVerdict{"n1": verdict, "n2": {State: stateDue, Owed: phase.Name}}
+			_, launches, err := planPhaseLaunches(phase, "dom1", []nodePhaseSnapshot{away, due}, launchRead(nil), 1, verdicts, true)
+			if err != nil || len(launches) != 1 || !slices.Equal(hostnamesOf(launches[0].Nodes), []string{"n2"}) {
+				t.Errorf("launches = %+v, %v, want the due peer alone", launches, err)
+			}
+		})
+	}
+}
+
 // retestUnitFixture is a unit of memberStateSpec's SNST: a returnee pending
 // its unit's rerun, wherever it stands, and a peer settled at SNST
 func retestUnitFixture(t *testing.T, returnee memberFacts) (*pipelineSpec, phaseSpec, []retestCandidate) {
@@ -1074,6 +1097,198 @@ func TestNoLaunchPartnerReason(t *testing.T) {
 	phase := phaseSpec{Name: "MRST", LaunchUnit: groupingUnitDomain, LaunchCombine: 3}
 	got := noLaunchPartnerReason(phase, []string{"rack2", "rack1"})
 	want := "MRST launches 3 domains at a time; 2 ready (rack1, rack2), 1 more needed and none is on its way"
+	if got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+}
+
+// donor is one member of the domain it sits in, in a state at the phase it owes
+func donor(hostname, domain string, verdict memberVerdict) unitMember {
+	return unitMember{
+		hostname: hostname, label: domain, verdict: verdict,
+		ref: NodeRef{Hostname: hostname, DatacenterNodeID: "d-" + hostname, Domain: domain},
+	}
+}
+
+func dueAt(phase pipeline.PhaseType) memberVerdict {
+	return memberVerdict{State: stateDue, Owed: phase}
+}
+
+// pullBackChain is a combining MRST borrowing a pass at any of its phases,
+// with WLST next and the terminal SOAK two phases past, each launching
+// domains in twos; the chain starts at MRST
+func pullBackChain(nextCombine int) (phaseSpec, []phaseSpec) {
+	combining := phaseSpec{Name: "MRST", LaunchUnit: groupingUnitDomain, LaunchCombine: 2, OnPassTo: "WLST", BorrowPassed: []pipeline.PhaseType{"SOAK", "MRST", "WLST"}}
+	return combining, []phaseSpec{
+		combining,
+		{Name: "WLST", LaunchUnit: groupingUnitDomain, LaunchCombine: nextCombine, OnPassTo: "SOAK"},
+		{Name: "SOAK", LaunchUnit: groupingUnitDomain, LaunchCombine: 2},
+	}
+}
+
+func TestPullBackUnits(t *testing.T) {
+	t.Parallel()
+	type pick struct {
+		label string
+		from  pipeline.PhaseType
+	}
+	tests := []struct {
+		name        string
+		combine     int
+		nextCombine int
+		terminal    bool
+		borrow      []pipeline.PhaseType
+		waiting     []string
+		members     []unitMember
+		want        []pick
+	}{
+		{name: "a unit due at the next phase", members: []unitMember{donor("a", "d2", dueAt("WLST"))}, want: []pick{{"d2", "WLST"}}},
+		{name: "a unit due two phases past", members: []unitMember{donor("a", "d2", dueAt("SOAK"))}, want: []pick{{"d2", "SOAK"}}},
+		{name: "the nearer donor wins over the later one", members: []unitMember{
+			donor("a", "d2", dueAt("SOAK")), donor("b", "d3", dueAt("WLST")),
+		}, want: []pick{{"d3", "WLST"}}},
+		{name: "a later donor whose phase can seat a set stays", members: []unitMember{
+			donor("a", "d2", dueAt("SOAK")), donor("b", "d4", dueAt("SOAK")),
+		}},
+		{name: "a unit owing two later phases is as far as its farthest", nextCombine: 3, members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", dueAt("SOAK")), donor("c", "d3", dueAt("WLST")),
+		}, want: []pick{{"d3", "WLST"}}},
+		{name: "a unit owing two later phases stays when either can seat a set", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", dueAt("SOAK")), donor("c", "d4", dueAt("SOAK")),
+		}},
+		{name: "ties go to the sorted label", nextCombine: 3, members: []unitMember{
+			donor("a", "d3", dueAt("WLST")), donor("b", "d2", dueAt("WLST")),
+		}, want: []pick{{"d2", "WLST"}}},
+		{name: "a written-off member rides along unreset", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredWrittenOff, Owed: "WLST"}),
+		}, want: []pick{{"d2", "WLST"}}},
+		{name: "an overdue member rides along unreset", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredOverdue, Owed: "WLST"}),
+		}, want: []pick{{"d2", "WLST"}}},
+		{name: "a handed-off member keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredHandedOff, Owed: "WLST"}),
+		}},
+		{name: "a graduated member keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateMovedOn, Owed: "SOAK"}),
+		}},
+		{name: "a member settled at a phase not borrowed keeps the unit", borrow: []pipeline.PhaseType{"MRST"}, members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateSettled, Owed: "SOAK"}),
+		}},
+		{name: "a unit that passed the terminal phase and awaits release", members: []unitMember{
+			donor("a", "d2", memberVerdict{State: stateSettled, Owed: "SOAK"}),
+		}, want: []pick{{"d2", "SOAK"}}},
+		{name: "a unit whose latest pass is not borrowed stays", borrow: []pipeline.PhaseType{"WLST", "SOAK"}, members: []unitMember{
+			donor("a", "d2", dueAt("WLST")),
+		}},
+		{name: "the nearest latest pass wins, whatever the list order", members: []unitMember{
+			donor("a", "d2", memberVerdict{State: stateSettled, Owed: "SOAK"}), donor("b", "d3", dueAt("SOAK")), donor("c", "d4", dueAt("WLST")),
+		}, want: []pick{{"d4", "WLST"}}},
+		{name: "a running member keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateComing, Coming: comingRunning, Owed: "WLST"}),
+		}},
+		{name: "a held member keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateHeldByOthers, Owed: "WLST"}),
+		}},
+		{name: "a parked member keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateParked, Parked: parkedCanceled, Owed: "WLST"}),
+		}},
+		{name: "a stranded member keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", memberVerdict{State: stateStranded, Owed: "WLST"}),
+		}},
+		{name: "a member due at this phase keeps the unit", members: []unitMember{
+			donor("a", "d2", dueAt("WLST")), donor("b", "d2", dueAt("MRST")),
+		}},
+		{name: "a unit with no due member stays", members: []unitMember{
+			donor("a", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredWrittenOff, Owed: "WLST"}),
+		}},
+		{name: "the waiting unit is never its own partner", members: []unitMember{donor("a", "d1", dueAt("WLST"))}},
+		{name: "a unit with no label stays", members: []unitMember{donor("a", "", dueAt("WLST"))}},
+		{name: "fewer qualifying units than the wait needs pull none", combine: 3, members: []unitMember{donor("a", "d2", dueAt("WLST"))}},
+		{name: "the wait takes as many as it needs, nearest first", combine: 3, nextCombine: 3, members: []unitMember{
+			donor("a", "d4", dueAt("WLST")), donor("b", "d2", dueAt("SOAK")), donor("c", "d3", dueAt("WLST")),
+		}, want: []pick{{"d3", "WLST"}, {"d4", "WLST"}}},
+		{name: "a next phase launching alone can always seat its unit", nextCombine: 1, members: []unitMember{donor("a", "d2", dueAt("WLST"))}},
+		{name: "a terminal phase pulls nothing", terminal: true, members: []unitMember{donor("a", "d2", dueAt("WLST"))}},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			nextCombine := tt.nextCombine
+			if nextCombine == 0 {
+				nextCombine = 2
+			}
+			phase, chain := pullBackChain(nextCombine)
+			if tt.combine > 0 {
+				phase.LaunchCombine = tt.combine
+			}
+			if tt.borrow != nil {
+				phase.BorrowPassed = tt.borrow
+			}
+			chain[0] = phase
+			if tt.terminal {
+				phase.OnPassTo = ""
+				chain = []phaseSpec{phase}
+			}
+			waiting := tt.waiting
+			if waiting == nil {
+				waiting = []string{"d1"}
+			}
+			got, err := pullBackUnits(phase, chain, waiting, tt.members)
+			if err != nil {
+				t.Fatalf("pullBackUnits: %v", err)
+			}
+			picks := make([]pick, 0, len(got))
+			for _, unit := range got {
+				picks = append(picks, pick{unit.label, unit.from})
+			}
+			if !slices.Equal(picks, tt.want) && (len(picks) != 0 || len(tt.want) != 0) {
+				t.Errorf("pulled = %+v, want %+v", picks, tt.want)
+			}
+		})
+	}
+}
+
+// the reset covers the unit's due members alone: a written-off member stays
+// where its failure route put it
+func TestPullBackUnitsResetsDueMembersOnly(t *testing.T) {
+	t.Parallel()
+	phase, chain := pullBackChain(2)
+	got, err := pullBackUnits(phase, chain, []string{"d1"}, []unitMember{
+		donor("c", "d2", dueAt("WLST")), donor("a", "d2", dueAt("WLST")),
+		donor("b", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredWrittenOff, Owed: "WLST"}),
+	})
+	if err != nil || len(got) != 1 || !slices.Equal(hostnamesOf(got[0].nodes), []string{"a", "c"}) {
+		t.Errorf("pulled = %+v, %v; want d2's due members a and c", got, err)
+	}
+}
+
+// a new member state or ignored reason must be placed in the pull-back,
+// never defaulted
+func TestPullBackUnitsIsTotal(t *testing.T) {
+	t.Parallel()
+	phase, chain := pullBackChain(2)
+	for _, state := range allMemberStates {
+		verdict := memberVerdict{State: state, Owed: "WLST", Ignored: ignoredWrittenOff}
+		if _, err := pullBackUnits(phase, chain, []string{"d1"}, []unitMember{donor("a", "d2", verdict)}); err != nil {
+			t.Errorf("state %s: %v, want an arm", state, err)
+		}
+	}
+	for _, verdict := range []memberVerdict{{State: "invented"}, {State: stateIgnored, Ignored: "invented"}} {
+		_, err := pullBackUnits(phase, chain, []string{"d1"}, []unitMember{donor("a", "d2", verdict)})
+		if err == nil || !strings.Contains(err.Error(), "the launch pull-back") {
+			t.Errorf("verdict %+v error = %v, want the pull-back's refusal", verdict, err)
+		}
+	}
+}
+
+// the reason names only facts that hold across ticks, the phase the unit
+// came back from among them
+func TestPulledBackReason(t *testing.T) {
+	t.Parallel()
+	phase, _ := pullBackChain(2)
+	got := pulledBackReason(phase, []string{"d1"}, pulledUnit{label: "d2", from: "SOAK"})
+	want := "MRST launches 2 domains at a time; d2 was reset back from SOAK to pair with d1"
 	if got != want {
 		t.Errorf("reason = %q, want %q", got, want)
 	}
