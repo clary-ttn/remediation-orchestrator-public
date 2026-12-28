@@ -16,6 +16,7 @@ go_library(
         "reset_from_phase.go",
         "resolved_scope.go",
         "store.go",
+        "tick_status.go",
         "touchless_scope.go",
     ],
     importpath = "github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/pipeline",
