@@ -95,11 +95,6 @@ func (t *tickRun) lend(allocation *launchAllocation, cleared []string, borrowers
 			continue
 		}
 		short := borrower.LaunchCombine - len(waiting) - t.resetBackCount(borrower)
-		for _, lent := range allocation.lent {
-			if lent.borrower == borrower.Name {
-				short--
-			}
-		}
 		if short < 1 {
 			continue
 		}
@@ -173,13 +168,11 @@ func trimLentFromWaits(waiting []launchUnit, due map[string]*dueLaunches, lent m
 		var groups []string
 		for _, group := range unit.groups {
 			plan := due[group]
-			left := slices.DeleteFunc(slices.Clone(plan.waiting), func(node NodeRef) bool { return lent[node.Hostname] })
+			plan.waiting = slices.DeleteFunc(plan.waiting, func(node NodeRef) bool { return lent[node.Hostname] })
 			// a group lent whole waits no more, so it records no wait and raises no notice
-			if len(left) == 0 && len(plan.waiting) > 0 {
-				continue
+			if len(plan.waiting) > 0 {
+				groups = append(groups, group)
 			}
-			plan.waiting = left
-			groups = append(groups, group)
 		}
 		if len(groups) > 0 {
 			kept = append(kept, launchUnit{label: unit.label, groups: groups})
@@ -240,8 +233,7 @@ func (t *tickRun) planLends() error {
 // raiseLends raises from the plan on a dry tick, which performs nothing
 func (t *tickRun) raiseLends() error {
 	for _, lent := range t.allocation.lent {
-		if !t.tick.dryRun && (lent.batch >= len(t.outcome.Executions) || t.outcome.Executions[lent.batch].Failed != nil ||
-			!slices.ContainsFunc(t.outcome.Executions[lent.batch].Performed, func(a PlannedAction) bool { return a.Kind == ActionResetFromPhase })) {
+		if !t.tick.dryRun && t.outcome.Executions[lent.batch].Failed != nil {
 			continue
 		}
 		borrower, err := t.tick.spec.phaseByName(lent.borrower)

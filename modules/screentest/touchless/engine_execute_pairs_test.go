@@ -63,7 +63,8 @@ func TestPlanDispatchPairFloor(t *testing.T) {
 // two due groups launch as one flat pair: one dispatch over both cohorts
 func TestExecuteTestRoundsPairsDueGroups(t *testing.T) {
 	t.Parallel()
-	cluster := newFakeCluster()
+	cluster := newFakeCluster().
+		withTestStatus("st/snst", "d-n1", nodeTestStatus{LatestEvent: EventFailed, NumberOfRuns: 1})
 	module, spec, phase, discovered, selected := pairFixture(t, cluster, map[string][]string{
 		"dom-a": {"n1", "n2"}, "dom-b": {"n3", "n4"},
 	})
@@ -82,6 +83,9 @@ func TestExecuteTestRoundsPairsDueGroups(t *testing.T) {
 	}
 	if len(outcome.Launched) != 4 {
 		t.Errorf("launched = %v, want all four pair members", outcome.Launched)
+	}
+	if !slices.ContainsFunc(outcome.Actions, func(a PlannedAction) bool { return a.LaunchReasons["n1"] != "" }) {
+		t.Errorf("actions = %+v, want the pair's launch to carry retrying n1's reason", outcome.Actions)
 	}
 	started := 0
 	for _, record := range cluster.recorded {
@@ -664,11 +668,11 @@ func callsWith(cluster *fakeCluster, prefix string) []string {
 	return got
 }
 
-// noticeKeys keeps the pairing notices alone
+// noticeKeys keeps the pairing notices and the failures of the batches behind them
 func noticeKeys(conditions []NotificationCondition, clearing bool) []string {
 	var keys []string
 	for _, condition := range conditions {
-		pairing := condition.Kind == conditionNoLaunchPartner || condition.Kind == conditionLaunchPartnerPulledBack
+		pairing := condition.Kind == conditionNoLaunchPartner || condition.Kind == conditionLaunchPartnerPulledBack || condition.Kind == conditionActionFailed
 		if pairing && condition.Clearing() == clearing {
 			keys = append(keys, string(condition.Kind)+" "+string(condition.Phase)+" "+condition.Group)
 		}
@@ -765,7 +769,7 @@ func TestLendScenarios(t *testing.T) {
 			launch: later(2), failReset: true,
 			nodes:  []string{"n1 dom1 screening", "n2 dom2 screening snst mnst", "n3 dom3 multirack snst mnst mrst"},
 			resets: []string{"n2:SNST", "n3:SNST"}, planned: []string{"MNST:dom2", "MRST:dom3"}, moves: []string{"n2>multirack"},
-			raised: []string{"no_launch_partner SNST dom1"},
+			raised: []string{"action_failed MNST dom2", "action_failed MRST dom3", "no_launch_partner SNST dom1"},
 		},
 		{
 			// dom1 waits at SNST through n1 and at MNST through n1b, judged per
@@ -777,11 +781,18 @@ func TestLendScenarios(t *testing.T) {
 			raised: []string{"launch_partner_pulled_back SNST dom3", "no_launch_partner MNST n1b", "no_launch_partner SNST dom1"},
 		},
 		{
+			name:   "two waits are each lent their own unit",
+			launch: [3]map[string]any{combineDomains(2, "MNST"), combineDomains(2, "MNST"), combineDomains(2)}, nodeGrouped: true,
+			nodes:  []string{"n1 dom1 screening", "n1b dom1 screening snst", "n3 dom3 screening snst mnst", "n4 dom4 multirack snst mnst"},
+			resets: []string{"n3:SNST", "n4:MNST"}, planned: []string{"MNST:dom3", "MRST:dom4"},
+			raised: []string{"launch_partner_pulled_back MNST dom4", "launch_partner_pulled_back SNST dom3", "no_launch_partner MNST n1b", "no_launch_partner SNST dom1"},
+		},
+		{
 			name:   "a waiting group lent whole records no wait",
 			launch: [3]map[string]any{combineDomains(2, "SNST"), combineDomains(3), nil}, nodeGrouped: true, failReset: true,
 			nodes:  []string{"n1 dom1 screening", "n1b dom1 screening snst", "n3 dom3 screening snst"},
 			resets: []string{"n3:SNST", "n3:SNST"}, planned: []string{"SNST:dom3", "MNST:dom3"},
-			raised:  []string{"no_launch_partner SNST dom1"},
+			raised:  []string{"action_failed MNST dom3", "action_failed SNST dom3", "no_launch_partner SNST dom1"},
 			records: map[string]string{"n3@MNST": ""},
 		},
 	}

@@ -343,9 +343,6 @@ type loan struct {
 //
 //workflowcheck:ignore map ranges only collect units that are sorted before use
 func lendableUnits(lender, borrower phaseSpec, waiting []string, members []judgedMember, pinned map[string]bool) ([]loan, error) {
-	borrows := func(passed pipeline.PhaseType) bool {
-		return passed != "" && slices.Contains(borrower.BorrowPassed, passed)
-	}
 	waits := make(map[string]bool, len(waiting))
 	for _, label := range waiting {
 		waits[label] = true
@@ -388,7 +385,7 @@ func lendableUnits(lender, borrower phaseSpec, waiting []string, members []judge
 		default:
 			return nil, refuseState(member.ref.Hostname, member.verdict, "the launch lend")
 		}
-		if pinned[member.ref.Hostname] || !borrows(passed) {
+		if pinned[member.ref.Hostname] || !slices.Contains(borrower.BorrowPassed, passed) {
 			unit.disqualified = true
 			continue
 		}
@@ -415,7 +412,6 @@ func lendableUnits(lender, borrower phaseSpec, waiting []string, members []judge
 	})
 	out := make([]loan, 0, len(lendable))
 	for _, unit := range lendable {
-		slices.SortFunc(unit.nodes, func(a, b NodeRef) int { return strings.Compare(a.Hostname, b.Hostname) })
 		out = append(out, unit.loan)
 	}
 	return out, nil

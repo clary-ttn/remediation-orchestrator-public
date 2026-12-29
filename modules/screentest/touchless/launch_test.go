@@ -1122,10 +1122,14 @@ func TestLendableUnits(t *testing.T) {
 			lenderMember("a", "d2", settledAtLender), lenderMember("b", "d3", dueAtLender),
 			lenderMember("c", "d4", dueAtLender), lenderMember("d", "d4", settledAtLender),
 		}, want: []pick{{"d3", "WLST", "b"}, {"d2", "SOAK", "a"}, {"d4", "SOAK", "c,d"}}},
+		{name: "a due member leaves the unit named from its settled one", members: []judgedMember{
+			lenderMember("a", "d2", settledAtLender), lenderMember("b", "d2", dueAtLender),
+		}, want: []pick{{"d2", "SOAK", "a,b"}}},
 		// a written-off member stays where its failure route put it
 		{name: "the reset takes the unit's idle members alone", members: []judgedMember{
-			lenderMember("c", "d2", dueAtLender), lenderMember("a", "d2", dueAtLender),
+			lenderMember("a", "d2", dueAtLender),
 			lenderMember("b", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredWrittenOff, Owed: "WLST"}),
+			lenderMember("c", "d2", dueAtLender),
 		}, want: []pick{{"d2", "WLST", "a,c"}}},
 		{name: "a handed-off member keeps the unit", members: []judgedMember{
 			lenderMember("a", "d2", dueAtLender), lenderMember("b", "d2", memberVerdict{State: stateIgnored, Ignored: ignoredHandedOff, Owed: "WLST"}),

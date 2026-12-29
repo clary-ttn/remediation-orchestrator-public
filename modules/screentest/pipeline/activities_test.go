@@ -364,10 +364,12 @@ func TestActivitiesResetPipelineFromPhase(t *testing.T) {
 		register   bool
 		domain     string
 		wantReject string
+		storeDown  bool
 	}{
 		{name: "registered scope resets", register: true, domain: "dom1"},
 		{name: "unregistered scope is refused", domain: "dom1", wantReject: "unregistered pipeline scope"},
 		{name: "a node with no domain is refused", register: true, wantReject: "missing topology domain"},
+		{name: "a store failure stays retryable", register: true, domain: "dom1", storeDown: true},
 	}
 	for _, tt := range tests {
 		tt := tt
@@ -378,6 +380,11 @@ func TestActivitiesResetPipelineFromPhase(t *testing.T) {
 			scope := PipelineScope{ScriptName: "lend.star", EntrypointName: "lend"}
 			if tt.register {
 				registerTestPipeline(t, ctx, pool, scope, phases)
+			}
+			if tt.storeDown {
+				canceled, cancel := context.WithCancel(ctx)
+				cancel()
+				ctx = canceled
 			}
 			_, err := NewActivities(pool, nil, nil).ResetPipelineFromPhase(ctx, ResetPipelineFromPhaseArgs{
 				Scope: scope,
@@ -392,6 +399,13 @@ func TestActivitiesResetPipelineFromPhase(t *testing.T) {
 					t.Fatalf("err = %v, want a refusal naming %q", err, tt.wantReject)
 				}
 				assertNonRetryable(t, err)
+				return
+			}
+			if tt.storeDown {
+				var refused *temporal.ApplicationError
+				if err == nil || errors.As(err, &refused) {
+					t.Fatalf("err = %v, want the store's own error", err)
+				}
 				return
 			}
 			if err != nil {

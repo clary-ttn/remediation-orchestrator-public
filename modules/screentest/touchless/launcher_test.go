@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
@@ -223,6 +224,8 @@ func TestLauncherResetFromPhaseStampsAttributionAndDomains(t *testing.T) {
 	fake := &fakeScreentest{}
 	launcher := newScreentestLauncher(fake, validBindings())
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	env.SetStartTime(now)
 	var resetErr error
 	wf := func(ctx workflow.Context) error {
 		resetErr = launcher.ResetFromPhase(ctx, liveScope(t), ResetFromPhaseRequest{
@@ -243,10 +246,10 @@ func TestLauncherResetFromPhaseStampsAttributionAndDomains(t *testing.T) {
 		t.Fatalf("resets = %+v, want one", fake.storeFromPhaseResets)
 	}
 	got := fake.storeFromPhaseResets[0]
-	if got.Scope != liveScope(t).Scope() || got.Reset.Phase != pipeline.PhaseMRST || got.Reset.CreatedBy != touchlessEngineIdentity || got.Reset.ResetAt.IsZero() {
+	if got.Scope != liveScope(t).Scope() || got.Reset.Phase != pipeline.PhaseMRST || got.Reset.CreatedBy != touchlessEngineIdentity || !got.Reset.ResetAt.Equal(now) {
 		t.Errorf("reset = %+v, want MRST under the tick's scope, the engine's identity and the workflow clock", got)
 	}
-	if !slices.Equal(got.Reset.DatacenterNodeIDs, []string{"d-n1", "d-n2"}) || got.Reset.DatacenterNodeHostnames["d-n2"] != "n2" ||
+	if !slices.Equal(got.Reset.DatacenterNodeIDs, []string{"d-n1", "d-n2"}) || got.Reset.DatacenterNodeHostnames["d-n1"] != "n1" || got.Reset.DatacenterNodeHostnames["d-n2"] != "n2" ||
 		got.Reset.DomainByHostname["n1"] != "dom1" || got.Reset.DomainByHostname["n2"] != "dom1" {
 		t.Errorf("reset = %+v, want the unit's ids, hostnames and domains", got.Reset)
 	}

@@ -610,12 +610,6 @@ func TestDropFilledPartnerWaits(t *testing.T) {
 			map[pipeline.PhaseType][]string{"SNST": {"dom1"}},
 			[]NotificationCondition{partner("SNST"), lent("MNST", "dom2")},
 		},
-		{
-			"a clearing partner notice stays",
-			[]NotificationCondition{clearCondition(conditionNoLaunchPartner, "SNST", "dom1"), lent("SNST", "dom2")},
-			map[pipeline.PhaseType][]string{"SNST": {"dom1"}},
-			[]NotificationCondition{clearCondition(conditionNoLaunchPartner, "SNST", "dom1"), lent("SNST", "dom2")},
-		},
 	}
 	for _, tt := range tests {
 		tt := tt

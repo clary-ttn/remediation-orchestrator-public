@@ -122,7 +122,7 @@ func settleTickNotices(tick *TickContext, sets []*ConditionSet) ([]NotificationC
 func dropFilledPartnerWaits(flat []NotificationCondition, spec *pipelineSpec, waits map[pipeline.PhaseType][]string) []NotificationCondition {
 	lent := map[pipeline.PhaseType]map[string]bool{}
 	for _, condition := range flat {
-		if condition.Kind == conditionLaunchPartnerPulledBack && !condition.Clearing() {
+		if condition.Kind == conditionLaunchPartnerPulledBack {
 			if lent[condition.Phase] == nil {
 				lent[condition.Phase] = map[string]bool{}
 			}
@@ -136,7 +136,7 @@ func dropFilledPartnerWaits(flat []NotificationCondition, spec *pipelineSpec, wa
 		}
 	}
 	return slices.DeleteFunc(flat, func(condition NotificationCondition) bool {
-		return condition.Kind == conditionNoLaunchPartner && !condition.Clearing() && filled[condition.Phase]
+		return condition.Kind == conditionNoLaunchPartner && filled[condition.Phase]
 	})
 }
 
