@@ -592,6 +592,7 @@ type lendScenario struct {
 	name string
 	// launch replaces SNST's, MNST's and MRST's launch block where set
 	launch       [3]map[string]any
+	mrstMinNodes int
 	nodeGrouped  bool
 	nodes        []string
 	unlaunchable string
@@ -615,6 +616,9 @@ func lendScenarioTick(t *testing.T, sc lendScenario) (*fakeCluster, *Module, *pi
 		if launch != nil {
 			phases[i].(map[string]any)["launch"] = launch
 		}
+	}
+	if sc.mrstMinNodes > 0 {
+		phases[2].(map[string]any)["min_nodes"] = sc.mrstMinNodes
 	}
 	if sc.nodeGrouped {
 		phases[1].(map[string]any)["grouping"] = map[string]any{"unit": "node"}
@@ -733,6 +737,13 @@ func TestLendScenarios(t *testing.T) {
 			reasons: []string{"MNST launches 2 domains at a time; dom2 was reset back from MRST to pair with dom1"},
 			cleared: []string{"no_launch_partner MRST dom2"},
 			records: map[string]string{"n2@MRST": ""},
+		},
+		{
+			name:   "a due unit under the lender's min_nodes is held for review and not lent",
+			launch: lendAtMNST, mrstMinNodes: 2, unlaunchable: "n3",
+			nodes:   []string{"n1 dom1 screening snst", "n2 dom2 multirack snst mnst", "n3 dom2 multirack snst mnst"},
+			raised:  []string{"no_launch_partner MNST dom1"},
+			reasons: []string{"1 launchable member(s) of required quorum 2; exclusions withheld the group"},
 		},
 		{
 			name:   "a lender that seats a set lends the leftover",

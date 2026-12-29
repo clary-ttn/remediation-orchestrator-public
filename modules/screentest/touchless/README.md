@@ -294,8 +294,9 @@ wait that raises `no_launch_partner`:
 - A unit is lendable when at least one member is idle and every other member
   is idle or out of the work (written off, overdue, returned late, excluded or
   vanished). Idle means settled or due at the lending phase, launchable and
-  not launching, with its latest pass at a listed phase. A unit waiting at
-  the borrowing phase is never lent.
+  not launching, with its latest pass at a listed phase. A unit the readiness
+  gate is holding is not lent, and neither is one waiting at the borrowing
+  phase.
 - A phase lends to earlier waits before it records its own, so a waiting
   unit it lends records no wait. It lends units with no settled member
   first, then by name, until the wait would seat.

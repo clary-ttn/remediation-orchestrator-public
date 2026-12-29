@@ -69,7 +69,7 @@ func (t *tickRun) allocateLaunches(ctx workflow.Context, selected *SelectResult)
 	if allocation.dispatches, allocation.waiting, err = planDispatches(t.phase, dueGroups, labelOf, allocation.due, t.tick.pipelineRunID); err != nil {
 		return err
 	}
-	if err = t.lend(&allocation, t.tick.spec.Phases); err != nil {
+	if err = t.lend(&allocation, selected.Candidates, t.tick.spec.Phases); err != nil {
 		return err
 	}
 	allocation.waiting = trimLentFromWaits(allocation.waiting, allocation.due, allocation.lentMembers)
@@ -78,7 +78,7 @@ func (t *tickRun) allocateLaunches(ctx workflow.Context, selected *SelectResult)
 	}
 	if allocation.partnerless != "" && len(t.phase.BorrowPassed) > 0 {
 		t.tick.partnerWaits[t.phase.Name] = launchUnitLabels(allocation.waiting)
-		if err = t.lend(&allocation, []phaseSpec{t.phase}); err != nil {
+		if err = t.lend(&allocation, selected.Candidates, []phaseSpec{t.phase}); err != nil {
 			return err
 		}
 	}
@@ -86,7 +86,7 @@ func (t *tickRun) allocateLaunches(ctx workflow.Context, selected *SelectResult)
 	return nil
 }
 
-func (t *tickRun) lend(allocation *launchAllocation, borrowers []phaseSpec) error {
+func (t *tickRun) lend(allocation *launchAllocation, cleared []string, borrowers []phaseSpec) error {
 	var members []judgedMember
 	var pinned map[string]bool
 	for _, borrower := range borrowers {
@@ -105,7 +105,7 @@ func (t *tickRun) lend(allocation *launchAllocation, borrowers []phaseSpec) erro
 		}
 		if pinned == nil {
 			var err error
-			if members, pinned, err = t.lenderMembers(); err != nil {
+			if members, pinned, err = t.lenderMembers(cleared); err != nil {
 				return err
 			}
 			maps.Copy(pinned, allocation.lentMembers)
@@ -146,7 +146,7 @@ func (t *tickRun) resetBackCount(borrower phaseSpec) int {
 	return len(labels)
 }
 
-func (t *tickRun) lenderMembers() ([]judgedMember, map[string]bool, error) {
+func (t *tickRun) lenderMembers(cleared []string) ([]judgedMember, map[string]bool, error) {
 	members := make([]judgedMember, 0, len(t.members.facts))
 	pinned := map[string]bool{}
 	for _, hostname := range t.members.hostnames() {
@@ -155,12 +155,12 @@ func (t *tickRun) lenderMembers() ([]judgedMember, map[string]bool, error) {
 			return nil, nil, err
 		}
 		members = append(members, judgedMember{ref: t.members.refs[hostname], verdict: verdict})
-		// a member outside this phase's role has no launchable classification
-		// here; resetting one that cannot launch cuts its pass and still leaves
-		// the wait without a partner
-		if t.classificationByHostname[hostname].Launchability != Launchable {
-			pinned[hostname] = true
-		}
+		pinned[hostname] = true
+	}
+	// a lend under a standing hold would reset the unit an operator is asked
+	// to act on
+	for _, hostname := range cleared {
+		delete(pinned, hostname)
 	}
 	return members, pinned, nil
 }
