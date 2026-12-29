@@ -58,7 +58,7 @@ func (t *ClosedTick) describe() string {
 	return text
 }
 
-func JudgeTicks(facts TickFacts) (pipeline.TickState, string) {
+func JudgeTicks(facts TickFacts) (pipeline.PipelineState, string) {
 	if len(facts.Schedules) == 0 {
 		return "", ""
 	}
@@ -74,11 +74,11 @@ func JudgeTicks(facts TickFacts) (pipeline.TickState, string) {
 		}
 		switch tick.FailedCause {
 		case enums.WORKFLOW_TASK_FAILED_CAUSE_NON_DETERMINISTIC_ERROR:
-			return pipeline.TickStateFailed, fmt.Sprintf("tick %s is stuck on a replay error (%s)", tick.WorkflowID, tick.FailedCause)
+			return pipeline.PipelineStateFailed, fmt.Sprintf("tick %s is stuck on a replay error (%s)", tick.WorkflowID, tick.FailedCause)
 		case enums.WORKFLOW_TASK_FAILED_CAUSE_UNSPECIFIED:
-			return pipeline.TickStateFailed, fmt.Sprintf("tick %s is stuck: its workflow task timed out", tick.WorkflowID)
+			return pipeline.PipelineStateFailed, fmt.Sprintf("tick %s is stuck: its workflow task timed out", tick.WorkflowID)
 		default:
-			return pipeline.TickStateFailed, fmt.Sprintf("tick %s is stuck: its workflow task failed with %s", tick.WorkflowID, tick.FailedCause)
+			return pipeline.PipelineStateFailed, fmt.Sprintf("tick %s is stuck: its workflow task failed with %s", tick.WorkflowID, tick.FailedCause)
 		}
 	}
 	if len(paused) == len(facts.Schedules) {
@@ -86,14 +86,14 @@ func JudgeTicks(facts TickFacts) (pipeline.TickState, string) {
 		if facts.LastClosed.failed() {
 			reason += "; " + facts.LastClosed.describe()
 		}
-		return pipeline.TickStatePaused, reason
+		return pipeline.PipelineStatePaused, reason
 	}
 	if facts.LastClosed.failed() {
-		return pipeline.TickStateFailed, facts.LastClosed.describe()
+		return pipeline.PipelineStateFailed, facts.LastClosed.describe()
 	}
 	reason := facts.LastClosed.describe()
 	if len(paused) > 0 {
 		reason += "; paused schedules: " + strings.Join(paused, ", ")
 	}
-	return pipeline.TickStateOK, reason
+	return pipeline.PipelineStateOK, reason
 }

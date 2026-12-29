@@ -5,7 +5,6 @@ package screentest
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
-	"go.temporal.io/api/serviceerror"
 	workflowpb "go.temporal.io/api/workflow/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/activity"
@@ -23,7 +21,6 @@ import (
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/touchless"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/core"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/temporalutil"
-	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/tenant"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/tenantcontext"
 )
 
@@ -83,8 +80,7 @@ func readTickSchedules(ctx context.Context, tc client.Client, scope pipeline.Pip
 
 func describeTickSchedule(ctx context.Context, tc client.Client, id string) (exists, paused bool, err error) {
 	description, err := tc.ScheduleClient().GetHandle(ctx, id).Describe(ctx)
-	var notFound *serviceerror.NotFound
-	if errors.As(err, &notFound) {
+	if temporalutil.IsScheduleNotFound(err) {
 		return false, false, nil
 	}
 	if err != nil {
@@ -100,9 +96,6 @@ func readRunningTicks(ctx context.Context, tc client.Client, startedBy string) (
 	}
 	var ticks []touchless.RunningTick
 	for _, execution := range listed {
-		if !ownsTick(ctx, execution) {
-			continue
-		}
 		run := execution.GetExecution()
 		description, err := tc.DescribeWorkflowExecution(ctx, run.GetWorkflowId(), run.GetRunId())
 		if err != nil {
@@ -153,13 +146,11 @@ func readLastClosedTick(ctx context.Context, tc client.Client, startedBy string)
 	if err != nil {
 		return nil, fmt.Errorf("list closed ticks: %w", err)
 	}
-	owned := slices.DeleteFunc(response.GetExecutions(), func(execution *workflowpb.WorkflowExecutionInfo) bool {
-		return !ownsTick(ctx, execution)
-	})
-	if len(owned) == 0 {
+	closed := response.GetExecutions()
+	if len(closed) == 0 {
 		return nil, nil
 	}
-	latest := slices.MaxFunc(owned, func(a, b *workflowpb.WorkflowExecutionInfo) int {
+	latest := slices.MaxFunc(closed, func(a, b *workflowpb.WorkflowExecutionInfo) int {
 		return a.GetCloseTime().AsTime().Compare(b.GetCloseTime().AsTime())
 	})
 	tick := &touchless.ClosedTick{
@@ -176,10 +167,6 @@ func readLastClosedTick(ctx context.Context, tc client.Client, startedBy string)
 		return false
 	})
 	return tick, err
-}
-
-func ownsTick(ctx context.Context, execution *workflowpb.WorkflowExecutionInfo) bool {
-	return core.WorkflowExecutionMatchesTenant(execution, tenantcontext.ResolveUUIDFromContextWithDefault(ctx, tenant.DefaultTenantUUID))
 }
 
 // visitHistoryNewestFirst reads from the end because a stuck tick's history can be long

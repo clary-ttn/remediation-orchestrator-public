@@ -123,7 +123,7 @@ func TestPipelineRegistry(t *testing.T) {
 		"unchanged retick is a no-op":                        testRegisterPipelineUnchangedRetickIsANoOp,
 		"records each spec it ticks with":                    testRegisterPipelineRecordsEachSpecItTicksWith,
 		"phase shape is fixed per scope and script version":  testPhaseShapePerScopeAndScriptVersion,
-		"registration leaves the tick state alone":           testRegisterPipelineLeavesTheTickStateAlone,
+		"registration leaves the stored state alone":         testRegisterPipelineLeavesTheStateAlone,
 		"updates a renamed pipeline":                         testRegisterPipelineUpdatesARenamedPipeline,
 		"refuses a name another pipeline holds":              testRegisterPipelineRefusesANameAnotherPipelineHolds,
 		"retry succeeds once the holder renames":             testRegisterPipelineRetrySucceedsOnceTheHolderRenames,
@@ -227,51 +227,51 @@ func testPhaseShapePerScopeAndScriptVersion(t *testing.T, f *registryFixture) {
 }
 
 // every tick registers, so a registration that touched the state would hide a failure
-func testRegisterPipelineLeavesTheTickStateAlone(t *testing.T, f *registryFixture) {
+func testRegisterPipelineLeavesTheStateAlone(t *testing.T, f *registryFixture) {
 	script := f.script(t, registryScope.ScriptName)
 	f.register(t, tick(t, script, registryScope, "nightly", "x"))
-	record := func(state TickState, reason string) TickStatus {
+	record := func(state PipelineState, reason string) PipelineStateRecord {
 		t.Helper()
-		if err := RecordTickState(f.ctx, f.pool, registryScope, state, reason); err != nil {
+		if err := RecordPipelineState(f.ctx, f.pool, registryScope, state, reason); err != nil {
 			t.Fatal(err)
 		}
-		return f.tickStatus(t)
+		return f.storedState(t)
 	}
 
-	failed := record(TickStateFailed, "stuck")
-	if failed.State != TickStateFailed || failed.Reason != "stuck" || failed.Since == nil || failed.CheckedAt == nil {
+	failed := record(PipelineStateFailed, "stuck")
+	if failed.State != PipelineStateFailed || failed.Reason != "stuck" || failed.Since == nil || failed.CheckedAt == nil {
 		t.Fatalf("status = %+v, want the recorded failure", failed)
 	}
-	again := record(TickStateFailed, "still stuck")
+	again := record(PipelineStateFailed, "still stuck")
 	if again.Reason != "still stuck" || !again.Since.Equal(*failed.Since) || !again.CheckedAt.After(*failed.CheckedAt) {
 		t.Errorf("status = %+v after %+v, want only the reason and check time moved", again, failed)
 	}
 
 	f.register(t, tick(t, script, registryScope, "daily", "x"))
-	renamed := f.tickStatus(t)
+	renamed := f.storedState(t)
 	again.Name = "daily"
 	if !reflect.DeepEqual(renamed, again) {
 		t.Errorf("status = %+v after a rename, want %+v", renamed, again)
 	}
 
-	if recovered := record(TickStateOK, "fine"); !recovered.Since.After(*failed.Since) {
+	if recovered := record(PipelineStateOK, "fine"); !recovered.Since.After(*failed.Since) {
 		t.Errorf("since = %v after a state change, want it past %v", recovered.Since, failed.Since)
 	}
-	if err := ClearTickState(f.ctx, f.pool, registryScope); err != nil {
+	if err := ClearPipelineState(f.ctx, f.pool, registryScope); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := f.tickStatus(t), (TickStatus{Scope: registryScope, Name: "daily"}); got != want {
+	if got, want := f.storedState(t), (PipelineStateRecord{PipelineRegistration: PipelineRegistration{Name: "daily", Scope: registryScope}}); got != want {
 		t.Errorf("status = %+v after a clear, want %+v", got, want)
 	}
 }
 
-func (f *registryFixture) tickStatus(t *testing.T) TickStatus {
+func (f *registryFixture) storedState(t *testing.T) PipelineStateRecord {
 	t.Helper()
-	statuses, err := ListTickStatuses(f.ctx, f.pool)
-	if err != nil || len(statuses) != 1 {
-		t.Fatalf("statuses = %+v, err = %v, want one", statuses, err)
+	records, err := ListPipelineStates(f.ctx, f.pool)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("records = %+v, err = %v, want one", records, err)
 	}
-	return statuses[0]
+	return records[0]
 }
 
 // renaming a pipeline updates its one row

@@ -27,7 +27,7 @@ func TestJudgeTicks(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		facts  TickFacts
-		state  pipeline.TickState
+		state  pipeline.PipelineState
 		reason []string
 	}{
 		"nothing schedules it": {},
@@ -36,7 +36,7 @@ func TestJudgeTicks(t *testing.T) {
 				Schedules: []TickSchedule{paused},
 				Running:   stuck(enums.WORKFLOW_TASK_FAILED_CAUSE_NON_DETERMINISTIC_ERROR),
 			},
-			state:  pipeline.TickStateFailed,
+			state:  pipeline.PipelineStateFailed,
 			reason: []string{"tick-3", "replay error"},
 		},
 		"other stuck tick names its cause": {
@@ -44,22 +44,22 @@ func TestJudgeTicks(t *testing.T) {
 				Schedules: []TickSchedule{live},
 				Running:   stuck(enums.WORKFLOW_TASK_FAILED_CAUSE_WORKFLOW_WORKER_UNHANDLED_FAILURE),
 			},
-			state:  pipeline.TickStateFailed,
+			state:  pipeline.PipelineStateFailed,
 			reason: []string{"tick-3", "WorkflowWorkerUnhandledFailure"},
 		},
 		"pause outranks a failed last tick": {
 			facts:  TickFacts{Schedules: []TickSchedule{paused}, LastClosed: closed(enums.WORKFLOW_EXECUTION_STATUS_FAILED)},
-			state:  pipeline.TickStatePaused,
+			state:  pipeline.PipelineStatePaused,
 			reason: []string{"paused", "Failed"},
 		},
 		"timed out last tick": {
 			facts:  TickFacts{Schedules: []TickSchedule{live, paused}, LastClosed: closed(enums.WORKFLOW_EXECUTION_STATUS_TIMED_OUT)},
-			state:  pipeline.TickStateFailed,
+			state:  pipeline.PipelineStateFailed,
 			reason: []string{"TimedOut"},
 		},
 		"terminated last tick is not a failure": {
 			facts:  TickFacts{Schedules: []TickSchedule{live, paused}, LastClosed: terminated},
-			state:  pipeline.TickStateOK,
+			state:  pipeline.PipelineStateOK,
 			reason: []string{"Terminated", "2026-01-02T03:04:05Z", "operator", "cleanup", "weekend"},
 		},
 	} {
