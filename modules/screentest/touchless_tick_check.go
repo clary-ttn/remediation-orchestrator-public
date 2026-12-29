@@ -58,8 +58,7 @@ func (m *Module) checkPipelineTicks(ctx context.Context, stored pipeline.Pipelin
 	if m.slackDirectSender != nil && (turnedFailed || recovered) {
 		if err := m.postPipelineState(ctx, stored, state, reason); err != nil {
 			// storing the new state would lose the notice, so the next run must still see the old one
-			m.logger.ErrorContext(ctx, "failed to post pipeline state", "pipeline", stored.Name, "state", state, "error", err)
-			return nil
+			return err
 		}
 	}
 	return pipeline.RecordPipelineState(ctx, m.pool, stored.Scope, state, reason)
